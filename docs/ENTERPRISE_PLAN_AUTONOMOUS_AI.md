@@ -605,6 +605,39 @@ deferred for lightness, not cost; add them later at no charge.
 - Extend `models.yaml` design with free-tier providers (Groq/Gemini-free/OpenRouter) + local Ollama, and gateway fallback ordering.
 - No GCP, no GPU, no paid monitoring in the dev phase.
 
+### 2026-07-24 — LIVE GITHUB VALIDATION: real repo, real PR (closes prior gap)
+
+The previous entry noted the GitHub API path was proven offline only ("no
+network, no token, no GitHub"). Ran it for real:
+
+- Created a private scratch repo (`example-scratch-repo`) via `gh repo create`,
+  seeded with `greetings.py` (a `greet()` function) and pushed.
+- Configured it as a project via `config/projects/live-test.local.yaml` — a new
+  **`*.local.yaml` convention** (git-ignored) that lets a project target a
+  personal/scratch repo without committing that URL into the public tree.
+- `python cli.py repo-check live-test` passed (token via `gh auth token`, `repo`
+  scope) before any task ran.
+- Ran a real task with `qwen2.5-coder:7b` as leader+worker via the new
+  `scripts/run_real_repo.py`: task cloned the real repo onto a fresh branch,
+  added `farewell(name)` mirroring the existing `greet()` style, ran the
+  project's actual test command (exit 0), passed the security gate, was
+  reviewed and **paused at `awaiting_approval`** — the human gate held on a
+  live repo, not just in tests.
+- Inspected the generated diff before approving (correct, minimal edit).
+  Approved → pushed the branch → **opened a real pull request**:
+  https://github.com/Mohamed-Syed/example-scratch-repo/pull/1
+- **Independently verified via `gh pr view`/`gh pr diff`** (not just the
+  pipeline's own log): exactly one file changed (`greetings.py`), diff matches
+  the requested edit exactly, PR body includes the task id and verification
+  output.
+
+**This closes the last flagged gap in Milestone B** — the GitHub integration
+is now validated end-to-end against a live repository, not only offline.
+
+Local scratch data (`data_live/`, the seed clone) cleaned up after the run.
+`scripts/run_real_repo.py` and the `*.local.yaml` gitignore pattern are kept
+and committed — reusable for any future live validation.
+
 ---
 
 *End of Enterprise Plan for Autonomous AI (Hybrid Mode). Update the "Last updated" date and
