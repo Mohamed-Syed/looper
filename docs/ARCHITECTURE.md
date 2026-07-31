@@ -123,6 +123,8 @@ restarts and are never auto-requeued.
 | Worker | `loopeng/agents/worker.py` | Emits complete files. Never executes anything. |
 | Security agent | `loopeng/agents/security.py` | Semgrep + Bandit + LLM review; fails **closed**. |
 | Harness | `loopeng/harness/` | `executor.py` (sandboxed commands), `files.py` (safe file I/O), `verify.py` (test gate). |
+| Repository | `loopeng/repo.py` | Git checkout, precise staging, commit, push for repo-backed projects. See §7. |
+| GitHub integration | `loopeng/integrations/github.py` | Pull-request creation over `httpx`, no vendor SDK. See §7. |
 | Notifier | `loopeng/notify/` | Milestone push; falls back to console so a milestone is never lost. |
 | Observability | `loopeng/observability.py` | JSONL traces + stdout logging. |
 

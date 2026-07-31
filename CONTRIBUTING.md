@@ -104,20 +104,27 @@ opt-in so the engine cannot run away.
 ## Project layout
 
 ```
-cli.py                 entry point
-config/                all configuration — models, platform, projects
+cli.py                        entry point
+config/                       all configuration — models, platform, projects
 loopeng/
-  daemon.py            outer engine (heartbeat, discovery, dispatch)
-  loop.py              inner pipeline (TaskRunner)
-  gateway/             provider-agnostic model access
-  agents/              leader, worker, security
-  harness/             executor, file I/O, verification
-  notify/              notification channels
+  daemon.py                   outer engine (heartbeat, discovery, dispatch)
+  loop.py                     inner pipeline (TaskRunner)
+  gateway/                    provider-agnostic model access
+  agents/                     leader, worker, security
+  harness/                    executor, file I/O, verification
+  notify/                     notification channels
+  integrations/github.py      GitHub PR creation (Milestone B)
+  repo.py                     git checkout/commit/push for repo-backed projects
   state.py memory.py discover.py observability.py config.py models.py
-scripts/run_real.py    drive one task against a live model
-tests/test_pipeline.py offline end-to-end test
-deploy/                Dockerfile, compose, systemd unit
-docs/                  architecture and design record
+scripts/
+  run_real.py                 drive one task against a live model (greenfield)
+  run_real_repo.py            drive one task against a live model + real repo
+tests/
+  test_pipeline.py            offline end-to-end test (greenfield)
+  test_repo_pipeline.py       offline end-to-end test (repo-backed, real local git)
+  test_security.py            security regression suite
+deploy/                       Dockerfile, compose, systemd unit
+docs/                         architecture and design record
 ```
 
 ## Security
