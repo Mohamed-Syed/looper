@@ -1,0 +1,60 @@
+# Cost-optimized local stack (Plan 2): Ollama + LiteLLM gateway + the app.
+# Everything free/OSS; runs on the laptop. No GPU required (Ollama runs on CPU).
+#
+#   cd deploy && docker compose up -d
+#   docker compose exec ollama ollama pull qwen2.5-coder:7b
+#
+# Env expected (put in deploy/.env or export): LITELLM_MASTER_KEY and any model
+# API keys you use (ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY /
+# GROQ_API_KEY), plus NOTIFY_* if using Telegram/ntfy.
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama:/root/.ollama
+    restart: unless-stopped
+    # GPU is optional and NOT needed on the dev laptop. To enable later on a
+    # GPU host, uncomment the deploy.resources block.
+
+  gateway:
+    image: ghcr.io/berriai/litellm:main-latest
+    depends_on:
+      - ollama
+    command: ["--config", "/app/config/litellm.yaml", "--port", "4000"]
+    ports:
+      - "4000:4000"
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-loop-local}
+      OLLAMA_BASE_URL: http://ollama:11434
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    volumes:
+      - ../config:/app/config:ro
+    restart: unless-stopped
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    depends_on:
+      - gateway
+    environment:
+      GATEWAY_BASE_URL: http://gateway:4000/v1
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-loop-local}
+      LOOP_HOME: /data
+      NOTIFY_PROVIDER: ${NOTIFY_PROVIDER:-console}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      NTFY_SERVER: ${NTFY_SERVER:-https://ntfy.sh}
+      NTFY_TOPIC: ${NTFY_TOPIC:-}
+    volumes:
+      - ../config:/app/config:ro
+      - loopdata:/data
+    restart: unless-stopped
+
+volumes:
+  ollama:
+  loopdata:

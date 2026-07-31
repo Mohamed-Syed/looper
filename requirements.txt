@@ -1,0 +1,5 @@
+# Orchestrator app dependencies (provider-agnostic — no vendor SDK).
+# All AI model access goes through the LiteLLM gateway over HTTP, so the app
+# itself only needs an HTTP client and a YAML config loader.
+httpx>=0.27.0
+PyYAML>=6.0.1

@@ -1,0 +1,70 @@
+# =============================================================================
+# MODEL REGISTRY — the single source of truth for every AI model (requirement 2).
+#
+# This is the LiteLLM proxy configuration. The orchestrator NEVER names a
+# provider in code; it calls the gateway with a `model_name` alias from this
+# file. To add a model (including any future one), add an entry here and reload
+# the gateway — no application code changes, no redeploy.
+#
+# Each project's leader/worker is chosen by referencing one of these aliases in
+# config/projects/*.yaml.
+#
+# Secrets are referenced as os.environ/NAME and never stored in this file.
+# =============================================================================
+
+model_list:
+  # ---- PAID API leaders (optional; only billed when selected) --------------
+  - model_name: claude-leader
+    litellm_params:
+      model: anthropic/claude-opus-4-8
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  - model_name: gpt-leader
+    litellm_params:
+      model: openai/gpt-4o                 # edit to your preferred OpenAI model
+      api_key: os.environ/OPENAI_API_KEY
+
+  - model_name: gemini-leader
+    litellm_params:
+      model: gemini/gemini-1.5-pro          # edit to your preferred Gemini model
+      api_key: os.environ/GEMINI_API_KEY
+
+  # ---- FREE hosted tiers (no hardware, $0 — great for dev) -----------------
+  - model_name: groq-free-leader
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
+
+  - model_name: gemini-free-leader
+    litellm_params:
+      model: gemini/gemini-1.5-flash        # generous free tier
+      api_key: os.environ/GEMINI_API_KEY
+
+  # ---- FREE local models via Ollama (offline, CPU on the laptop) -----------
+  - model_name: qwen-coder-local
+    litellm_params:
+      model: ollama/qwen2.5-coder:7b
+      api_base: os.environ/OLLAMA_BASE_URL   # e.g. http://host.docker.internal:11434
+
+  - model_name: llama-local
+    litellm_params:
+      model: ollama/llama3.1:8b
+      api_base: os.environ/OLLAMA_BASE_URL
+
+# ---- Fallback ordering: paid -> free hosted -> local ----------------------
+# If a model errors or hits a free-tier rate limit, the gateway automatically
+# retries the next model in its list, so the pipeline is never fully blocked.
+router_settings:
+  fallbacks:
+    - claude-leader: [groq-free-leader, gemini-free-leader, qwen-coder-local]
+    - gpt-leader: [groq-free-leader, gemini-free-leader, qwen-coder-local]
+    - gemini-leader: [gemini-free-leader, groq-free-leader, qwen-coder-local]
+    - groq-free-leader: [gemini-free-leader, qwen-coder-local]
+    - gemini-free-leader: [groq-free-leader, qwen-coder-local]
+
+litellm_settings:
+  drop_params: true          # silently drop provider-unsupported params
+  request_timeout: 900
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

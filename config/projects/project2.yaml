@@ -1,0 +1,10 @@
+# Project 2 — independent leader; here a free hosted model leads (zero cost).
+id: project2
+name: "Project 2"
+leader: groq-free-leader
+worker: qwen-coder-local
+worker_concurrency: 3
+effort: high
+verify:
+  - "python3 -m compileall -q ."
+require_approval: true   # human confirmation before publish

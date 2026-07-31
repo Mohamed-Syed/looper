@@ -1,0 +1,24 @@
+[Unit]
+Description=Loop engineering multi-agent daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=loopeng
+WorkingDirectory=/opt/loop-engineering
+EnvironmentFile=/opt/loop-engineering/.env
+ExecStart=/opt/loop-engineering/.venv/bin/python cli.py run
+Restart=always
+RestartSec=10
+TimeoutStopSec=900
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/loop-engineering/data
+
+[Install]
+WantedBy=multi-user.target

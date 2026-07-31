@@ -1,0 +1,52 @@
+# ---------------------------------------------------------------------------
+# SECRETS — never commit
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+id_rsa*
+credentials.json
+secrets.yaml
+
+# ---------------------------------------------------------------------------
+# RUNTIME DATA — task queues, workspaces, generated code, logs, memory.
+# May contain user prompts, generated source and model output. Never commit.
+# ---------------------------------------------------------------------------
+data/
+data_*/
+*.db
+*.sqlite
+*.sqlite3
+STATE.md
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+htmlcov/
+
+# ---------------------------------------------------------------------------
+# Editors / OS
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

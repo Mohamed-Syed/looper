@@ -1,0 +1,13 @@
+# Project 3 — independent leader; fully local/offline example (no internet).
+id: project3
+name: "Project 3"
+leader: llama-local
+worker: qwen-coder-local
+worker_concurrency: 2
+effort: high
+verify:
+  - "python3 -m compileall -q ."
+
+# To add Project 4..N: copy this file, change `id`/`name`, pick a leader.
+# No architectural limit on the number of projects (requirement 8).
+require_approval: true   # human confirmation before publish

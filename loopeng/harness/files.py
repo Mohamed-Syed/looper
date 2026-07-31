@@ -1,0 +1,112 @@
+"""File bridge between worker agents and the workspace.
+
+Worker models never execute anything: they emit fenced file blocks
+
+    ```file:relative/path.py
+    <content>
+    ```
+
+and the harness writes them, rejecting any path that escapes the workspace.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+_BLOCK_RE = re.compile(
+    r"```file:(?P<path>[^\n`]+)\n(?P<body>.*?)```", re.DOTALL
+)
+# Fallbacks for models that don't honor the ```file: convention.
+_FENCE_RE = re.compile(r"```(?P<info>[^\n]*)\n(?P<body>.*?)```", re.DOTALL)
+_COMMENT_FILE_RE = re.compile(
+    r"^\s*(?:#|//|--)\s*(?:file:\s*)?(?P<name>[\w./-]+\.[A-Za-z0-9]+)\s*$", re.M)
+
+# Files worth showing to reviewer agents; skip binaries and junk.
+_TEXT_SUFFIXES = {
+    ".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".rb", ".php",
+    ".c", ".h", ".cpp", ".hpp", ".cs", ".sh", ".bash", ".sql", ".html", ".css",
+    ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".md", ".txt",
+    ".dockerfile", ".env",
+}
+
+
+def parse_blocks(text: str) -> dict[str, str]:
+    """Extract {relative_path: content} from a worker response.
+
+    Primary format is ```file:path. If a model doesn't honor it, fall back to
+    standard code fences whose info string is a filename (```calc.py) or whose
+    first line is a filename comment (# calc.py).
+    """
+    files: dict[str, str] = {}
+    for m in _BLOCK_RE.finditer(text):
+        files[m.group("path").strip()] = m.group("body")
+    if files:
+        return files
+
+    for m in _FENCE_RE.finditer(text):
+        info = m.group("info").strip()
+        body = m.group("body")
+        name = None
+        # info string is itself a filename (has an extension, no spaces/slashes)?
+        if "." in info and " " not in info and info.rsplit(".", 1)[-1].isalnum():
+            name = info
+        else:  # first line naming a file, e.g. "# calc.py"
+            cm = _COMMENT_FILE_RE.search(body[:200])
+            if cm:
+                name = cm.group("name")
+        if name:
+            files[name.strip()] = body
+    return files
+
+
+def _safe_target(workspace: Path, rel: str) -> Path | None:
+    if not rel or rel.startswith(("/", "\\")) or ":" in rel.split("/")[0]:
+        return None
+    target = (workspace / rel).resolve()
+    try:
+        target.relative_to(workspace.resolve())
+    except ValueError:
+        return None
+    return target
+
+
+def write_files(workspace: Path, files: dict[str, str]) -> tuple[list[str], list[str]]:
+    """Write parsed blocks into the workspace. Returns (written, rejected)."""
+    written, rejected = [], []
+    for rel, content in files.items():
+        target = _safe_target(workspace, rel)
+        if target is None:
+            rejected.append(rel)
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        written.append(rel)
+    return written, rejected
+
+
+def snapshot(workspace: Path, max_chars: int = 60_000) -> str:
+    """Concatenate workspace source files for reviewer context, size-capped."""
+    parts: list[str] = []
+    total = 0
+    for path in sorted(workspace.rglob("*")):
+        if not path.is_file():
+            continue
+        name = path.name.lower()
+        if path.suffix.lower() not in _TEXT_SUFFIXES and name != "dockerfile":
+            continue
+        if any(seg in (".git", "node_modules", "__pycache__", ".venv")
+               for seg in path.parts):
+            continue
+        rel = path.relative_to(workspace).as_posix()
+        try:
+            body = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        chunk = f"--- {rel} ---\n{body}\n"
+        if total + len(chunk) > max_chars:
+            parts.append(f"--- {rel} --- [omitted: snapshot size limit]\n")
+            continue
+        parts.append(chunk)
+        total += len(chunk)
+    return "".join(parts) or "[workspace is empty]"

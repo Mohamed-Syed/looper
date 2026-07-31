@@ -1,0 +1,35 @@
+# =============================================================================
+# PLATFORM CONFIG — platform-wide settings (not model or project specific).
+# Environment variables (${VAR}) are expanded at load time.
+# =============================================================================
+
+gateway:
+  # The LiteLLM proxy endpoint. Every agent calls this; which model answers is
+  # decided by the alias + config/litellm.yaml.
+  base_url: ${GATEWAY_BASE_URL:-http://localhost:4000/v1}
+  api_key: ${LITELLM_MASTER_KEY:-sk-loop-local}
+  timeout_s: 900
+  max_retries: 2
+
+loop:
+  heartbeat_seconds: 15
+  max_tasks: 10            # concurrent top-level tasks across all projects
+  max_attempts: 3         # verify/security fix-and-retry budget per task
+  command_timeout_s: 600
+
+security:
+  reviewer_model: ${SECURITY_REVIEWER_MODEL:-qwen-coder-local}
+  block_severity: high    # findings at/above this block publishing
+
+notify:
+  # provider: telegram | ntfy | console
+  provider: ${NOTIFY_PROVIDER:-console}
+  telegram:
+    bot_token: ${TELEGRAM_BOT_TOKEN:-}
+    chat_id: ${TELEGRAM_CHAT_ID:-}
+  ntfy:
+    server: ${NTFY_SERVER:-https://ntfy.sh}
+    topic: ${NTFY_TOPIC:-}
+
+paths:
+  home: ${LOOP_HOME:-./data}
