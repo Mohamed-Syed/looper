@@ -9,7 +9,8 @@
 > record was rewritten; only this note was added.
 
 > **Project codename:** Autonomous AI (now **Looper**)
-> **Document status:** PHASE 0 IMPLEMENTED (provider-agnostic refactor complete & tested locally). No cloud provisioning yet.
+> **Public repo:** https://github.com/Mohamed-Syed/looper (public, MIT)
+> **Document status:** Phase 0 + Milestone B implemented, security-audited, and open-sourced. Live GitHub PR integration validated end-to-end. No cloud provisioning yet.
 > **Active strategy:** PLAN 2 (Cost-Optimized Dev) is the current build path; PLAN 1 (Hybrid GCP) is the deferred production target. See Section 12.
 > **Last updated:** 2026-07-24
 > **Repo root:** the directory containing this repository (referred to below as
@@ -288,17 +289,27 @@ flowchart LR
 
 ## 9. NEXT ACTIONS (where we left off — 2026-07-24)
 
-**Awaiting user decisions:**
-1. Start **Phase 0** (free local refactor) now, or hold for full sign-off?
-2. Package this architecture as a formal shareable customer-facing design doc (artifact)?
-3. For **Phase 1**: user to connect **Google Cloud / Compute Engine connector**, and provide
-   **GCP project ID + region**; assistant then quotes exact VM spec + monthly cost BEFORE
-   provisioning.
+> Original Phase 0 questions below are **resolved** — Phase 0 and Milestone B
+> are implemented, tested, security-audited, and open-sourced. See Section 13
+> (Session Summary) for the current state. This section now tracks what's next.
 
-**Blocked on user (do not proceed without):**
-- GCP connector not yet connected.
-- No provisioning/installation authorized yet.
-- Top-3 preferred models to be picked in console (post-deploy).
+**Done since the original plan:** Phase 0 (provider-agnostic refactor),
+notifications, memory + discovery (outer engine), human approval gate, Milestone
+B (repo editing + GitHub PRs, live-validated), rename to Looper, full security
+audit + fixes, open-sourced at https://github.com/Mohamed-Syed/looper.
+
+**Candidate next steps (user's call, roughly by value):**
+1. **Management web console** — task list, live status, approve buttons (replaces
+   CLI-only management). Highest UX value.
+2. **Plug in a paid/frontier leader** (Claude/GPT/Gemini) to raise the capability
+   ceiling for real multi-file work — one config line.
+3. **Notion / issue-tracker discovery source** — read tasks from an external
+   system (the `DiscoverySource` seam already exists).
+4. **Patch-based edits** (vs whole-file) to handle very large files efficiently.
+
+**Still blocked on user (unchanged):**
+- Phase 1 cloud (GCP GPU) — deferred; needs connector + project ID + cost approval.
+- No cloud provisioning/installation authorized yet.
 
 ---
 
@@ -331,6 +342,52 @@ flowchart LR
 ---
 
 ## 13. IMPLEMENTATION LOG
+
+### 2026-07-24 — SESSION SUMMARY (open-source, rename, security, history scrub)
+
+Consolidated record of this session's work, newest concerns first. Detailed
+entries for each item follow below.
+
+1. **Open-sourced** the project publicly (MIT) with a full doc set (README,
+   ARCHITECTURE.md, SECURITY.md, CONTRIBUTING.md, LICENSE) after a pre-release
+   audit (0 secrets, 0 personal identifiers, Bandit 0 findings).
+2. **Milestone B — persistent repo editing + GitHub pull requests.** Projects
+   with a `repository:` block now clone a real repo, edit existing code, run the
+   project's real test suite, review the diff, and open a PR after approval.
+   Only agent-authored files are committed. See the Milestone B entry.
+3. **Live GitHub validation.** Ran a real task against a real private repo end
+   to end: cloned, edited, tested, approved, and opened a real pull request,
+   independently verified via `gh pr view`/`gh pr diff`.
+4. **Renamed the project to "Looper"** (an open-source Loop Engineering
+   platform). GitHub repo renamed `autonomous-ai` → `looper` (old URL
+   301-redirects). Python package stays `loopeng` (= loop engineering).
+   README gained a first-person "Why this exists" section (the author is an
+   infrastructure engineer building software *with* AI), honest free-model
+   limitations, and the paid-model upgrade path. This design doc was **kept as a
+   historical record** (original codename) with a naming note at the top.
+5. **Full security audit** (git history, live tree, application code,
+   dependencies, active exploit testing) → **two real fixes**:
+   - Credential-host allow-list: the access token is now only sent to
+     `github.com` (or explicitly opted-in hosts), failing closed before any
+     network call. Blocks lookalike domains and the cloud metadata endpoint.
+   - Malformed-path robustness: a model-emitted path the OS rejects no longer
+     crashes the task. Windows reserved device names rejected too.
+   Locked in by `tests/test_security.py` (19 assertions). Application-code
+   Bandit: 0 findings; `pip-audit`: no known dependency vulnerabilities.
+6. **Scrubbed git history.** The private scratch-repo name was removed from all
+   commits via `git filter-repo` and force-pushed (it was a 404 link to a
+   private repo, not a secret; scrubbed for cleanliness). All commit SHAs from
+   the doc commit onward changed. Anyone with an old clone/fork must re-clone.
+
+**Current test suites (all passing, offline):**
+`tests/test_pipeline.py` (greenfield), `tests/test_repo_pipeline.py` (repo-backed
+against a real local git repo), `tests/test_security.py` (security regressions).
+
+**Not done / still open:** management web console; ETA/progress estimates;
+multi-repo per project; patch-based (vs whole-file) edits; conflict handling if
+the base branch moves; Plan 1 cloud (GCP GPU) still deferred and gated on the
+user. GitHub Enterprise hosts require `allowed_credential_hosts` opt-in.
+
 
 ### 2026-07-24 — MILESTONE B COMPLETE: persistent repo editing + GitHub PRs
 
