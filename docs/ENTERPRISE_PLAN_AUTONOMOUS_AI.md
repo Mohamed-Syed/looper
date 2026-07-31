@@ -378,6 +378,13 @@ entries for each item follow below.
    commits via `git filter-repo` and force-pushed (it was a 404 link to a
    private repo, not a secret; scrubbed for cleanliness). All commit SHAs from
    the doc commit onward changed. Anyone with an old clone/fork must re-clone.
+7. **Post-scrub verification pass.** Re-confirmed local/remote are byte-identical,
+   restored `main`'s upstream tracking (cleared by `filter-repo`'s remote
+   removal/re-add), and re-ran all three test suites + Bandit — all still pass.
+   This pass caught two **stale documentation gaps** that predated Milestone B:
+   `CONTRIBUTING.md`'s project-layout tree and `ARCHITECTURE.md`'s component
+   table were both missing `repo.py`, `integrations/github.py`, and the two
+   newer test files. Both fixed and pushed.
 
 **Current test suites (all passing, offline):**
 `tests/test_pipeline.py` (greenfield), `tests/test_repo_pipeline.py` (repo-backed
