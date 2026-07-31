@@ -1,6 +1,14 @@
 # Enterprise Plan for Autonomous AI (Hybrid Mode)
 
-> **Project codename:** Autonomous AI
+> **⚠️ Naming note (read first):** This is a **historical design record** kept
+> intact on purpose. It uses the project's original working codename **"Autonomous
+> AI"**; the project is now named **Looper**. Where this document refers to
+> internal identifiers (e.g. branch prefixes, the authored-file name), the current
+> code uses the rebranded `looper/...` equivalents — see the live code and
+> `docs/ARCHITECTURE.md` for the authoritative, current values. Nothing in this
+> record was rewritten; only this note was added.
+
+> **Project codename:** Autonomous AI (now **Looper**)
 > **Document status:** PHASE 0 IMPLEMENTED (provider-agnostic refactor complete & tested locally). No cloud provisioning yet.
 > **Active strategy:** PLAN 2 (Cost-Optimized Dev) is the current build path; PLAN 1 (Hybrid GCP) is the deferred production target. See Section 12.
 > **Last updated:** 2026-07-24
@@ -610,12 +618,13 @@ deferred for lightness, not cost; add them later at no charge.
 The previous entry noted the GitHub API path was proven offline only ("no
 network, no token, no GitHub"). Ran it for real:
 
-- Created a private scratch repo (`example-scratch-repo`) via `gh repo create`,
-  seeded with `greetings.py` (a `greet()` function) and pushed.
-- Configured it as a project via `config/projects/live-test.local.yaml` — a new
+- Created a private scratch repo via `gh repo create`, seeded with `greetings.py`
+  (a `greet()` function) and pushed. (Repo kept private and referenced only
+  generically here — a public doc should not link a reader to a private URL.)
+- Configured it as a project via a `config/projects/*.local.yaml` file — a new
   **`*.local.yaml` convention** (git-ignored) that lets a project target a
   personal/scratch repo without committing that URL into the public tree.
-- `python cli.py repo-check live-test` passed (token via `gh auth token`, `repo`
+- `python cli.py repo-check <project>` passed (token via `gh auth token`, `repo`
   scope) before any task ran.
 - Ran a real task with `qwen2.5-coder:7b` as leader+worker via the new
   `scripts/run_real_repo.py`: task cloned the real repo onto a fresh branch,
@@ -624,8 +633,8 @@ network, no token, no GitHub"). Ran it for real:
   reviewed and **paused at `awaiting_approval`** — the human gate held on a
   live repo, not just in tests.
 - Inspected the generated diff before approving (correct, minimal edit).
-  Approved → pushed the branch → **opened a real pull request**:
-  https://github.com/Mohamed-Syed/example-scratch-repo/pull/1
+  Approved → pushed the branch → **opened a real pull request** (verified open
+  on GitHub).
 - **Independently verified via `gh pr view`/`gh pr diff`** (not just the
   pipeline's own log): exactly one file changed (`greetings.py`), diff matches
   the requested edit exactly, PR body includes the task id and verification

@@ -40,7 +40,7 @@ class MockGateway(Gateway):
         if "defensive application-security reviewer" in system:
             return '{"findings": []}'
         # worker
-        return "```file:app.py\nprint('hello from autonomous ai')\n```\nsummary"
+        return "```file:app.py\nprint('hello from looper')\n```\nsummary"
 
 
 class RecordingNotifier(Notifier):
@@ -58,8 +58,10 @@ async def main() -> int:
     store = Store(cfg.paths.db)
     store.init()
 
-    # per-project isolation: three projects, distinct leaders from config
-    assert set(cfg.projects) == {"project1", "project2", "project3"}, cfg.projects
+    # per-project isolation: the three shipped projects exist with distinct
+    # leaders. Use a subset check — a developer may have extra local scratch
+    # projects (config/projects/*.local.yaml) loaded alongside the defaults.
+    assert {"project1", "project2", "project3"} <= set(cfg.projects), cfg.projects
     assert cfg.projects["project1"].leader != cfg.projects["project2"].leader
 
     notifier = RecordingNotifier()

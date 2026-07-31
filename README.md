@@ -1,9 +1,9 @@
 <div align="center">
 
-# Autonomous AI
+# Looper
 
-**A provider-agnostic, multi-agent orchestration platform that plans, builds, tests,
-security-scans and reviews code — then waits for your approval before shipping.**
+**An open-source Loop Engineering platform. AI agents plan, build, test, and
+secure your code — you approve before anything ships.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
@@ -11,6 +11,26 @@ security-scans and reviews code — then waits for your approval before shipping
 [![Bandit: 0 findings](https://img.shields.io/badge/bandit-0%20findings-brightgreen.svg)](SECURITY.md)
 
 </div>
+
+---
+
+## Why this exists (and who built it)
+
+I'm an infrastructure and systems engineer. My background is servers, networks,
+and platforms — not software development. I can't sit down and write a complex
+application from scratch by hand, and I won't pretend otherwise.
+
+What I *can* do is learn, every day, how to work with AI — and Looper is the
+proof of that. I didn't write this software by hand; I built it **with** AI. I
+made the architectural decisions, tested it, caught the bugs, and steered it;
+the AI wrote the code under that direction. That is the entire point of the
+tool, and the entire reason I'm sharing it.
+
+I'm publishing it openly because I think many engineers are where I am: the
+ground is shifting under all of us, and the way to stay useful in this new era
+isn't to pretend we can suddenly all write software — it's to get genuinely good
+at building **real things with AI**. Looper is one honest example of what that
+looks like.
 
 ---
 
@@ -146,21 +166,54 @@ python cli.py submit project4 "Add rate limiting to the API client" \
 python cli.py approve <task_id>          # → branch pushed, PR opened
 ```
 
-Each task gets an isolated clone on its own branch (`autonomous-ai/task-<id>`),
+Each task gets an isolated clone on its own branch (`looper/task-<id>`),
 so tasks run in parallel safely. **Only the files the agents actually wrote are
 committed** — build artifacts and test caches never reach your PR. The token is
 passed per-command and never written to disk. Details in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#7-repository-backed-projects-persistent-codebase-editing).
 
-## Honest limitations
+## What it honestly can — and can't — do
+
+Out of the box, Looper runs on **free, open-source models** (via Ollama), so it
+costs nothing and works fully offline. Those models are capable, but they have
+real limits, and I'd rather be straight about them:
+
+- They handle **small, well-scoped tasks reliably** — I've watched Looper clone a
+  real repository, edit a file, and open a real pull request end to end.
+- They **struggle with large, multi-file features**, and the smaller models can
+  be unreliable (weaker on complex code, occasional false security flags).
+- On a CPU-only laptop they are **slow**.
+
+So with free models, Looper is best understood as a **capable assistant for
+focused changes** — not something that builds a finished product on its own.
+
+## Making it build real software: plug in a paid model
+
+Looper is model-agnostic by design — every model is **one line of configuration,
+with no code change**. Swap the free local model for a frontier model (Claude,
+GPT, or Gemini) and the capability jumps sharply:
+
+```yaml
+# config/projects/<your-project>.yaml
+leader: claude-leader     # instead of llama-local
+```
+
+With a strong paid model as the leader, Looper can take on substantially larger
+work — planning and building real features across a real codebase, **one task at
+a time, opening a pull request each time for you to review and approve.**
+
+It stays incremental and human-in-the-loop on purpose. This is **not** "one
+prompt, finished app" — it's "describe a task, get a reviewed, tested,
+security-scanned pull request." That is how you keep control and actually trust
+what ships. The path is simple: **free to learn and prototype, paid to build for
+real.**
+
+## Other honest limitations
 
 Stated plainly, because a README that oversells is useless:
 
 - **Workers re-emit whole files, not patches.** That is reliable but
   context-expensive on very large files, and a project targets one repository.
-- **Small local models are weak.** A 1.5B model fails multi-file tasks and
-  hallucinates security findings. 7B is the realistic local floor; frontier APIs
-  are considerably better. The gateway makes swapping trivial — that is the point.
 - **It executes model-generated code** when running your tests. Read
   [`SECURITY.md`](SECURITY.md) and prefer a container for anything untrusted.
 - **No web console and no completion-time estimates.** Management is CLI + files;

@@ -28,11 +28,11 @@ effort: high
 repository:
   url: https://github.com/OWNER/REPO
   base_branch: main
-  branch_prefix: "autonomous-ai/task-"
+  branch_prefix: "looper/task-"
   publish: pull_request        # pull_request | branch (push only, no PR)
   token_env: GITHUB_TOKEN
-  commit_author_name: autonomous-ai
-  commit_author_email: autonomous-ai@users.noreply.github.com
+  commit_author_name: looper
+  commit_author_email: looper@users.noreply.github.com
 
 # Run the project's real test suite — this is what "verified" means here.
 verify:

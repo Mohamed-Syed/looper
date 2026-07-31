@@ -131,12 +131,12 @@ def _load_projects() -> dict[str, ProjectConfig]:
             repo = RepoConfig(
                 url=rd["url"],
                 base_branch=rd.get("base_branch", "main"),
-                branch_prefix=rd.get("branch_prefix", "autonomous-ai/task-"),
+                branch_prefix=rd.get("branch_prefix", "looper/task-"),
                 publish=rd.get("publish", "pull_request"),
-                commit_author_name=rd.get("commit_author_name", "autonomous-ai"),
+                commit_author_name=rd.get("commit_author_name", "looper"),
                 commit_author_email=rd.get(
                     "commit_author_email",
-                    "autonomous-ai@users.noreply.github.com"),
+                    "looper@users.noreply.github.com"),
                 token_env=rd.get("token_env", "GITHUB_TOKEN"),
             )
         pc = ProjectConfig(

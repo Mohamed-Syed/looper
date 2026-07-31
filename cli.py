@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI for the Autonomous AI platform.
+"""CLI for Looper — an open-source Loop Engineering platform.
 
   python cli.py run                                   # start the always-on daemon
   python cli.py projects                              # list configured projects + leaders
@@ -160,7 +160,7 @@ def cmd_show(args) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="autonomous-ai")
+    parser = argparse.ArgumentParser(prog="looper")
     sub = parser.add_subparsers(required=True)
 
     sub.add_parser("run", help="start the daemon").set_defaults(func=cmd_run)

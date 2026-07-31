@@ -172,7 +172,7 @@ class Repository:
             exclude.parent.mkdir(parents=True, exist_ok=True)
             prior = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
             exclude.write_text(
-                prior + "\n# added by autonomous-ai (local only)\n"
+                prior + "\n# added by Looper (local only)\n"
                 + "\n".join(patterns) + "\n", encoding="utf-8")
         except OSError:
             pass  # non-fatal: worst case a cache file appears in the diff
@@ -185,7 +185,7 @@ class Repository:
     # human approval gate and is published on a LATER daemon heartbeat, so the
     # in-memory change set is gone by then. `.git/` is never committed, which
     # makes it the natural place to keep it alongside the checkout.
-    _AUTHORED_FILE = "autonomous-ai-authored.txt"
+    _AUTHORED_FILE = "looper-authored.txt"
 
     @classmethod
     def save_authored(cls, workspace: Path, paths: list[str]) -> None:

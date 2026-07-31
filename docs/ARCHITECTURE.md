@@ -177,7 +177,7 @@ instead **edits a real codebase and proposes the change as a pull request**.
 flowchart LR
     M[("Mirror cache<br/>data/repos/&lt;project&gt;.git")]
     R["Remote repository"] -- "fetch once, reuse" --> M
-    M -- "local clone per task" --> W["Task workspace<br/>branch: autonomous-ai/task-&lt;id&gt;"]
+    M -- "local clone per task" --> W["Task workspace<br/>branch: looper/task-&lt;id&gt;"]
     W --> ED["Agents edit<br/>existing files"]
     ED --> V["Your real test suite"]
     V --> D["Review the DIFF"]
@@ -201,7 +201,7 @@ the pull request. Instead:
 2. Only those paths are staged (`git add -- <paths>`).
 3. `.git/info/exclude` adds a local-only ignore list as a second layer.
 
-The authored list is persisted to `.git/autonomous-ai-authored.txt` so it
+The authored list is persisted to `.git/looper-authored.txt` so it
 survives the pause at the approval gate — publication happens on a later daemon
 heartbeat, in a different process pass.
 
@@ -218,7 +218,7 @@ captured git output**. Pre-flight it with `python cli.py repo-check <project>`.
 repository:
   url: https://github.com/OWNER/REPO
   base_branch: main
-  branch_prefix: "autonomous-ai/task-"
+  branch_prefix: "looper/task-"
   publish: pull_request      # or "branch" to push without opening a PR
   token_env: GITHUB_TOKEN
 ```

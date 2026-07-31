@@ -106,11 +106,11 @@ class RepoConfig:
 
     url: str
     base_branch: str = "main"
-    branch_prefix: str = "autonomous-ai/task-"
+    branch_prefix: str = "looper/task-"
     # publish mode: "pull_request" (push + open PR) | "branch" (push only)
     publish: str = "pull_request"
-    commit_author_name: str = "autonomous-ai"
-    commit_author_email: str = "autonomous-ai@users.noreply.github.com"
+    commit_author_name: str = "looper"
+    commit_author_email: str = "looper@users.noreply.github.com"
     # env var holding the token; the value itself never appears in config
     token_env: str = "GITHUB_TOKEN"
 

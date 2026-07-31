@@ -209,7 +209,7 @@ class TaskRunner:
         token = os.environ.get(rc.token_env, "")
         gh = GitHubClient(token)
         try:
-            body = (f"Automated by the Autonomous AI pipeline.\n\n"
+            body = (f"Automated by the Looper pipeline.\n\n"
                     f"**Task `{task.id}`**\n\n{task.description}\n\n"
                     f"### Verification\n```\n{task.result[:2000]}\n```\n\n"
                     f"All gates passed (tests, security scan, review) and the "
