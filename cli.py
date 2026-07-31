@@ -35,8 +35,54 @@ def cmd_projects(_args) -> None:
         print("no projects configured in config/projects/")
         return
     for pid, p in sorted(cfg.projects.items()):
+        target = p.repository.url if p.repository else "(greenfield)"
         print(f"{pid:>10}  leader={p.leader:<20} worker={p.worker:<18} "
-              f"concurrency={p.worker_concurrency}")
+              f"concurrency={p.worker_concurrency}  repo={target}")
+
+
+def cmd_repo_check(args) -> None:
+    """Pre-flight a repo-backed project: token, permissions, git reachability."""
+    import asyncio
+    import os
+
+    cfg = load()
+    if args.project not in cfg.projects:
+        print(f"unknown project '{args.project}'. Known: {sorted(cfg.projects)}",
+              file=sys.stderr)
+        sys.exit(1)
+    project = cfg.project(args.project)
+    if not project.repository:
+        print(f"{args.project} is a greenfield project (no repository block)")
+        return
+
+    rc = project.repository
+    token = os.environ.get(rc.token_env, "")
+    print(f"project    : {args.project}")
+    print(f"repository : {rc.url}")
+    print(f"base branch: {rc.base_branch}")
+    print(f"publish    : {rc.publish}")
+    print(f"token env  : {rc.token_env} = "
+          f"{'set (' + str(len(token)) + ' chars)' if token else 'NOT SET'}")
+    if not token:
+        print("\nFAIL: no token. Export it, e.g.:")
+        print(f"  export {rc.token_env}=ghp_xxx")
+        sys.exit(1)
+
+    async def check():
+        from loopeng.integrations import GitHubClient
+        gh = GitHubClient(token)
+        try:
+            return await gh.verify_access(rc.url)
+        finally:
+            await gh.aclose()
+
+    ok, detail = asyncio.run(check())
+    print(f"\naccess     : {'OK' if ok else 'FAIL'} — {detail}")
+    if not ok:
+        sys.exit(1)
+    print("\nReady. Submit work with:")
+    print(f'  python cli.py submit {args.project} "your task" '
+          f'--verify "<test command>"')
 
 
 def cmd_submit(args) -> None:
@@ -119,6 +165,11 @@ def main() -> None:
 
     sub.add_parser("run", help="start the daemon").set_defaults(func=cmd_run)
     sub.add_parser("projects", help="list projects").set_defaults(func=cmd_projects)
+
+    p = sub.add_parser("repo-check",
+                       help="verify repo access for a repo-backed project")
+    p.add_argument("project")
+    p.set_defaults(func=cmd_repo_check)
 
     p = sub.add_parser("submit", help="queue a task for a project")
     p.add_argument("project", help="project id (see `projects`)")

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from .models import ProjectConfig
+from .models import ProjectConfig, RepoConfig
 
 # Repo root = parent of the loopeng package.
 ROOT = Path(__file__).resolve().parent.parent
@@ -91,6 +91,11 @@ class Paths:
         return self.home / "logs"
 
     @property
+    def repos(self) -> Path:
+        """Mirror clones, one per repo-backed project (Milestone B)."""
+        return self.home / "repos"
+
+    @property
     def state_md(self) -> Path:
         return self.home / "STATE.md"
 
@@ -120,6 +125,20 @@ def _load_projects() -> dict[str, ProjectConfig]:
     proj_dir = CONFIG_DIR / "projects"
     for path in sorted(proj_dir.glob("*.yaml")):
         d = _load_yaml(path)
+        repo = None
+        rd = d.get("repository")
+        if rd and rd.get("url"):
+            repo = RepoConfig(
+                url=rd["url"],
+                base_branch=rd.get("base_branch", "main"),
+                branch_prefix=rd.get("branch_prefix", "autonomous-ai/task-"),
+                publish=rd.get("publish", "pull_request"),
+                commit_author_name=rd.get("commit_author_name", "autonomous-ai"),
+                commit_author_email=rd.get(
+                    "commit_author_email",
+                    "autonomous-ai@users.noreply.github.com"),
+                token_env=rd.get("token_env", "GITHUB_TOKEN"),
+            )
         pc = ProjectConfig(
             id=d["id"],
             name=d.get("name", d["id"]),
@@ -129,6 +148,7 @@ def _load_projects() -> dict[str, ProjectConfig]:
             effort=d.get("effort", "high"),
             verify=list(d.get("verify", [])),
             require_approval=bool(d.get("require_approval", True)),
+            repository=repo,
         )
         projects[pc.id] = pc
     return projects

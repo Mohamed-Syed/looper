@@ -324,6 +324,58 @@ flowchart LR
 
 ## 13. IMPLEMENTATION LOG
 
+### 2026-07-24 — MILESTONE B COMPLETE: persistent repo editing + GitHub PRs
+
+Closes the biggest functional gap: the platform can now **maintain existing
+codebases**, not just generate greenfield projects.
+
+**New modules**
+- `loopeng/repo.py` — `GitRunner` (shell-free `create_subprocess_exec`, token
+  redaction on all output) and `Repository` (mirror cache → per-task clone →
+  branch → precise staging → commit → push).
+- `loopeng/integrations/github.py` — `GitHubClient` (PR creation, existing-PR
+  reuse on 422, `verify_access` pre-flight) over `httpx`. **No new dependency.**
+- `config/projects/project4.yaml.example` — documented repo-backed template.
+- `tests/test_repo_pipeline.py` — offline end-to-end test against a REAL local
+  git repo (no network, no token, no GitHub).
+
+**Changed**
+- `models.py` — `RepoConfig`; `ProjectConfig.repository`; `checkout` lifecycle state.
+- `config.py` — parse `repository:` block; `Paths.repos` mirror cache.
+- `loop.py` — CHECKOUT stage before PLAN; codebase context into plan+dispatch;
+  **diff-based review** for repo tasks; `_publish_to_repo` (commit/push/PR).
+- `agents/leader.py` — `plan(codebase=...)` with explicit "edit existing code,
+  keep the change small" guidance.
+- `cli.py` — `repo-check <project>` pre-flight; `projects` shows repo target.
+
+**Key design decisions (and why)**
+1. **Mirror cache + per-task clone.** History downloads once; each task is fully
+   isolated, so concurrent tasks cannot corrupt a shared checkout.
+2. **Commit only agent-authored files.** A blanket `git add -A` swept build
+   artifacts into the commit — caught by the test asserting the exact change
+   set. The harness already knows which files each agent wrote
+   (`files.write_files` returns them), so only those paths are staged, with
+   `.git/info/exclude` as a second layer. The authored list is persisted to
+   `.git/autonomous-ai-authored.txt` because publication happens on a LATER
+   heartbeat (after the approval pause), in a different process pass.
+3. **Token via `git -c http.extraheader`.** Never written to `.git/config`,
+   never persisted, redacted from all captured output.
+4. **Review the DIFF, not the repo.** Far more useful signal for the reviewer,
+   and vastly cheaper in context on large codebases.
+5. **Empty-diff guard.** A task that changes nothing fails loudly rather than
+   opening an empty PR.
+
+**Verification:** repo pipeline test passes (clone → edit existing file → clean
+push of exactly 1 file → unrelated files preserved → approval gate blocks the
+push until approved). Greenfield regression test still passes. Bandit: 32 files,
+2,016 LOC, **0 findings** (one B107 false positive on an empty `token=""`
+default annotated with justification).
+
+**Remaining gaps in this area:** whole-file emission (not patches) is
+context-expensive on very large files; one repository per project; no automatic
+conflict resolution if `base_branch` moves during a long task.
+
+
 ### 2026-07-24 — FIRST REAL-MODEL RUN (local Ollama, $0, offline) — reached `published`
 
 Ran the full pipeline against a live local model to validate beyond mocks.

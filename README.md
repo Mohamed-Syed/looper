@@ -121,13 +121,43 @@ config). Remote failures fall back to console so a milestone is never lost.
 | [`SECURITY.md`](SECURITY.md) | Threat model, isolation guidance, audit results, disclosure policy |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Setup, conventions, how to add a model/project/notifier |
 
+## Working on a real repository
+
+Point a project at a git repository and the pipeline stops generating into an
+empty folder — it **checks the repo out, edits the existing code, runs your real
+test suite, reviews the diff, and opens a pull request** once you approve.
+
+```yaml
+# config/projects/project4.yaml
+repository:
+  url: https://github.com/OWNER/REPO
+  base_branch: main
+  publish: pull_request      # or "branch" to push without a PR
+  token_env: GITHUB_TOKEN
+verify:
+  - "python -m pytest -q"
+require_approval: true
+```
+
+```bash
+python cli.py repo-check project4        # verify token + push permission first
+python cli.py submit project4 "Add rate limiting to the API client" \
+    --verify "python -m pytest -q"
+python cli.py approve <task_id>          # → branch pushed, PR opened
+```
+
+Each task gets an isolated clone on its own branch (`autonomous-ai/task-<id>`),
+so tasks run in parallel safely. **Only the files the agents actually wrote are
+committed** — build artifacts and test caches never reach your PR. The token is
+passed per-command and never written to disk. Details in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#7-repository-backed-projects-persistent-codebase-editing).
+
 ## Honest limitations
 
 Stated plainly, because a README that oversells is useless:
 
-- **It generates projects; it does not yet maintain existing ones.** Every task
-  starts from an empty workspace. Cloning a repo, editing it and opening a PR is
-  the top roadmap item — not a current capability.
+- **Workers re-emit whole files, not patches.** That is reliable but
+  context-expensive on very large files, and a project targets one repository.
 - **Small local models are weak.** A 1.5B model fails multi-file tasks and
   hallucinates security findings. 7B is the realistic local floor; frontier APIs
   are considerably better. The gateway makes swapping trivial — that is the point.

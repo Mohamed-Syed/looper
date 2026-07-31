@@ -13,8 +13,10 @@ from enum import Enum
 from typing import Any
 
 # Task lifecycle:
-#   pending -> planning -> working -> verifying -> securing -> reviewing
-#   -> awaiting_approval (human gate) -> approved -> publishing -> published
+#   pending -> [checkout] -> planning -> working -> verifying -> securing
+#   -> reviewing -> awaiting_approval (human gate) -> approved -> publishing
+#   -> published
+# `checkout` occurs only for repo-backed projects (clone + task branch).
 # TERMINAL states end the loop for a task. PAUSED states wait on the user and
 # must survive daemon restarts without being requeued.
 TERMINAL_STATES = {"published", "failed", "blocked"}
@@ -94,6 +96,26 @@ class StepResult:
 
 
 @dataclass
+class RepoConfig:
+    """Git repository a project works against (Milestone B).
+
+    When present, tasks check the repository out, edit it in place, and publish
+    by pushing a branch and opening a pull request instead of emitting files
+    into an empty folder.
+    """
+
+    url: str
+    base_branch: str = "main"
+    branch_prefix: str = "autonomous-ai/task-"
+    # publish mode: "pull_request" (push + open PR) | "branch" (push only)
+    publish: str = "pull_request"
+    commit_author_name: str = "autonomous-ai"
+    commit_author_email: str = "autonomous-ai@users.noreply.github.com"
+    # env var holding the token; the value itself never appears in config
+    token_env: str = "GITHUB_TOKEN"
+
+
+@dataclass
 class ProjectConfig:
     """One isolated project's workflow configuration (requirement 8)."""
 
@@ -105,3 +127,4 @@ class ProjectConfig:
     effort: str = "high"
     verify: list[str] = field(default_factory=list)
     require_approval: bool = True   # human confirmation before publish
+    repository: "RepoConfig | None" = None   # None = greenfield generation

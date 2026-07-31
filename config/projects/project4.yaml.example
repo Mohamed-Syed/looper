@@ -1,0 +1,41 @@
+# ---------------------------------------------------------------------------
+# EXAMPLE: a repo-backed project (Milestone B).
+#
+# Copy to project4.yaml and edit. When a `repository` block is present the
+# pipeline stops generating into an empty folder and instead:
+#   1. clones the repository onto a fresh branch per task,
+#   2. lets the agents EDIT the existing code,
+#   3. runs your verification commands against the real project,
+#   4. reviews the DIFF (not the whole repo),
+#   5. after your approval, pushes the branch and opens a pull request.
+#
+# The token is read from the environment (never stored here).
+# Required scope: `repo` (classic PAT), or Contents + Pull requests read/write
+# (fine-grained PAT).
+#
+# Verify access before running any task:
+#   python cli.py repo-check project4
+# ---------------------------------------------------------------------------
+
+id: project4
+name: "Project 4 — repo backed"
+
+leader: claude-leader          # use a capable model for real codebases
+worker: qwen-coder-local
+worker_concurrency: 2
+effort: high
+
+repository:
+  url: https://github.com/OWNER/REPO
+  base_branch: main
+  branch_prefix: "autonomous-ai/task-"
+  publish: pull_request        # pull_request | branch (push only, no PR)
+  token_env: GITHUB_TOKEN
+  commit_author_name: autonomous-ai
+  commit_author_email: autonomous-ai@users.noreply.github.com
+
+# Run the project's real test suite — this is what "verified" means here.
+verify:
+  - "python -m pytest -q"
+
+require_approval: true         # nothing is pushed or PR'd without your approval

@@ -46,9 +46,19 @@ class Leader:
         self._max_workers = max_workers
         self._max_tokens = max_tokens
 
-    async def plan(self, description: str, memory: str = "") -> Plan:
+    async def plan(self, description: str, memory: str = "",
+                   codebase: str = "") -> Plan:
         system = PLAN_SYSTEM.format(max_workers=self._max_workers)
+        if codebase.strip():
+            system += (
+                "\n\nIMPORTANT: this task modifies an EXISTING repository, not a "
+                "blank folder. Name the exact existing files each subtask must "
+                "change, reuse the project's current structure and conventions, "
+                "and never instruct a worker to recreate the project from "
+                "scratch. Keep the change as small as the task allows.")
         user = f"Task:\n{description}"
+        if codebase.strip():
+            user = f"{user}\n\nExisting codebase:\n{codebase}"
         if memory.strip():
             user = (
                 "Project memory — prior work in this project. Build on it and "

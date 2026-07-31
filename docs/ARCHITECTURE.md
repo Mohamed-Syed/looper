@@ -168,17 +168,77 @@ There is no hard-coded limit on the number of projects, agents or workflows.
 
 ---
 
-## 7. Deliberate non-goals (current state)
+## 7. Repository-backed projects (persistent codebase editing)
+
+A project with a `repository:` block stops generating into an empty folder and
+instead **edits a real codebase and proposes the change as a pull request**.
+
+```mermaid
+flowchart LR
+    M[("Mirror cache<br/>data/repos/&lt;project&gt;.git")]
+    R["Remote repository"] -- "fetch once, reuse" --> M
+    M -- "local clone per task" --> W["Task workspace<br/>branch: autonomous-ai/task-&lt;id&gt;"]
+    W --> ED["Agents edit<br/>existing files"]
+    ED --> V["Your real test suite"]
+    V --> D["Review the DIFF"]
+    D --> A["Human approval"]
+    A --> P["Push branch<br/>+ open pull request"]
+    P --> R
+```
+
+**Why a mirror cache plus per-task clones:** the mirror means history is
+downloaded once, not per task; the per-task clone means concurrent tasks are
+fully isolated and cannot corrupt a shared checkout.
+
+### What is committed — and what is not
+
+Verification commands (`pytest`, `compileall`, `npm test`) litter a checkout
+with caches and build artifacts. A blanket `git add -A` would sweep those into
+the pull request. Instead:
+
+1. The harness records **exactly which files each agent wrote**
+   (`files.write_files` returns them).
+2. Only those paths are staged (`git add -- <paths>`).
+3. `.git/info/exclude` adds a local-only ignore list as a second layer.
+
+The authored list is persisted to `.git/autonomous-ai-authored.txt` so it
+survives the pause at the approval gate — publication happens on a later daemon
+heartbeat, in a different process pass.
+
+### Credential handling
+
+The token is read from the environment (`token_env`, default `GITHUB_TOKEN`),
+passed per-command via `git -c http.extraheader=...`, and therefore **never
+written to `.git/config`, never persisted to disk, and redacted from all
+captured git output**. Pre-flight it with `python cli.py repo-check <project>`.
+
+### Configuration
+
+```yaml
+repository:
+  url: https://github.com/OWNER/REPO
+  base_branch: main
+  branch_prefix: "autonomous-ai/task-"
+  publish: pull_request      # or "branch" to push without opening a PR
+  token_env: GITHUB_TOKEN
+```
+
+See [`config/projects/project4.yaml.example`](../config/projects/project4.yaml.example).
+
+---
+
+## 8. Deliberate non-goals (current state)
 
 Stated plainly so nobody is surprised:
 
-- **No persistent codebase editing yet.** Each task starts from an empty
-  workspace. The platform generates projects; it does not yet clone, modify and
-  maintain an existing repository. This is the single biggest functional gap.
 - **No autonomous task generation.** `DiscoverySource` exists, but the engine
   will not invent its own work — an opt-in decision to avoid runaway loops.
 - **No web console.** Management is CLI plus files.
 - **No ETA/progress estimation.** Completion is signalled by notification, not
   predicted in advance.
+- **Whole-file edits only.** Workers re-emit complete files rather than patches,
+  so very large files are context-expensive. Fine for typical source files.
+- **Single-repo per project.** A project targets one repository; multi-repo
+  changes need one project per repository.
 
 See the roadmap in [`ENTERPRISE_PLAN_AUTONOMOUS_AI.md`](ENTERPRISE_PLAN_AUTONOMOUS_AI.md).
