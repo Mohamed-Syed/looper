@@ -22,6 +22,10 @@ data_*/
 *.sqlite3
 STATE.md
 
+# Scratch/private project configs — for pointing at personal or test repos
+# without leaking the URL into the public, tracked project files.
+config/projects/*.local.yaml
+
 # ---------------------------------------------------------------------------
 # Python
 # ---------------------------------------------------------------------------
