@@ -35,24 +35,70 @@ model-authored code. Treat the workspace as untrusted.
 - Runtime data (`data/`) contains prompts, generated code and traces, and is
   git-ignored. Review it before sharing.
 
+## Credential handling for repositories
+
+The access token is attached to `git clone` and `git push`, which contact the
+**configured repository URL**. An unvalidated URL would therefore leak the
+credential to an arbitrary host, so the token is only ever sent to an
+allow-listed host:
+
+- `github.com` is trusted by default.
+- Any other host (including a GitHub Enterprise domain) must be opted into
+  explicitly via `repository.allowed_credential_hosts`.
+- Anything else **fails closed before any network call** with
+  `UntrustedRepositoryHost`.
+- SSH remotes and local paths are exempt — they carry no token.
+
+```yaml
+repository:
+  url: https://ghe.corp.example/org/repo
+  allowed_credential_hosts: ["ghe.corp.example"]   # required, opt-in
+```
+
 ## Audit status
 
-Last audit performed before initial public release:
+Last full audit: **2026-07-24** (post-rename). Scope: entire git history, live
+published tree, application code, dependencies, and active exploit testing.
 
 | Check | Result |
 |---|---|
-| Hardcoded secrets / tokens / private keys | **none found** |
+| Secrets across **all** commits in history | **none found** |
+| Sensitive filenames ever committed (`.env`, keys, `data/`, DBs) | **none** |
 | Personal identifiers (emails, usernames, absolute host paths) | **none present** |
-| Bandit static analysis (29 files, ~1.5k LOC) | **0 findings** — high/medium/low all zero |
-| Path-traversal guard | **verified** — absolute, `..`, and Windows-style escapes all rejected |
-| Secret leakage into logs | **none** — key used only in request header |
-| Runtime data / `.env` committed | **no** — git-ignored |
+| Bandit — **application code** (33 files, ~2.1k LOC) | **0 findings** (high/medium/low) |
+| Bandit — test code | 48 low: `assert` and `git` subprocess, inherent to tests |
+| Dependency vulnerabilities (`pip-audit`) | **none known** |
+| Unsafe primitives (`eval`, `exec`, `pickle`, `yaml.load`, `shell=True`) | **none** — YAML uses `safe_load` |
+| Git invocation | `create_subprocess_exec` — **no shell**, no injection surface |
+| Path traversal (13 attack vectors, incl. Windows forms) | **all rejected**, nothing escaped |
+| Malformed paths crash the task | **fixed** — rejected gracefully, never raised |
+| Windows reserved device names (`con`, `aux`, `COM1`…) | **rejected** |
+| Token leakage into logs/traces | **none** — redacted before any output |
+| Token written to `.git/config` | **no** — passed per-command via `http.extraheader` |
+| Token sent to untrusted host | **fixed** — host allow-list, fails closed |
 
-Re-run the code scan locally with:
+**Findings fixed in this audit:**
+
+1. *Credential exfiltration to an arbitrary host (hardening).* A repository URL
+   pointing at a non-GitHub host would have received the access token. Not
+   exploitable in the current design (the URL comes from operator-owned config),
+   but fixed with a fail-closed allow-list because credential exfiltration is
+   high-impact and a future web console or task-supplied URL would make it
+   reachable.
+2. *Unhandled `OSError` on malformed paths (robustness).* A model emitting a
+   path the platform rejects (e.g. Windows trailing-dot forms) crashed the whole
+   task instead of rejecting the file. Now reported as rejected.
+
+These properties are locked in by [`tests/test_security.py`](tests/test_security.py)
+so they cannot silently regress.
+
+Re-run the checks locally:
 
 ```bash
-pip install bandit semgrep
-bandit -r loopeng cli.py scripts
+pip install bandit semgrep pip-audit
+python -m tests.test_security      # 19 security assertions
+bandit -r loopeng cli.py scripts   # application code — expect 0 findings
+pip-audit -r requirements.txt
 semgrep scan --config auto
 ```
 

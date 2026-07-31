@@ -25,9 +25,15 @@ pip install bandit semgrep
 
 ```bash
 python -m tests.test_pipeline                 # end-to-end pipeline test
+python -m tests.test_repo_pipeline            # repo-backed pipeline (local git)
+python -m tests.test_security                 # security regression suite
 python -m compileall -q loopeng cli.py tests  # syntax
-bandit -r loopeng cli.py scripts              # expect 0 findings
+bandit -r loopeng cli.py scripts              # application code: expect 0 findings
 ```
+
+`tests/test_security.py` encodes properties that must never regress (path
+traversal, token redaction, the credential-host allow-list). If you touch
+`harness/files.py`, `repo.py` or `integrations/`, run it and add a case.
 
 Please also confirm you have not added: a vendor SDK dependency, a hardcoded
 model name, real credentials, or anything under `data/`.

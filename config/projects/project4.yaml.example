@@ -33,6 +33,10 @@ repository:
   token_env: GITHUB_TOKEN
   commit_author_name: looper
   commit_author_email: looper@users.noreply.github.com
+  # The token is only ever sent to github.com. For GitHub Enterprise, opt the
+  # host in explicitly — anything not listed fails closed before any network
+  # call, so a mistyped URL cannot leak the credential.
+  # allowed_credential_hosts: ["ghe.corp.example"]
 
 # Run the project's real test suite — this is what "verified" means here.
 verify:

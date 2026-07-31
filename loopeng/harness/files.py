@@ -60,27 +60,51 @@ def parse_blocks(text: str) -> dict[str, str]:
     return files
 
 
+# Windows treats these as device names regardless of extension: writing to
+# "con" writes to the console, not a file. Rejected for correctness and so a
+# model cannot produce a path that behaves differently across platforms.
+_RESERVED_NAMES = {
+    "con", "prn", "aux", "nul",
+    *(f"com{i}" for i in range(1, 10)),
+    *(f"lpt{i}" for i in range(1, 10)),
+}
+
+
 def _safe_target(workspace: Path, rel: str) -> Path | None:
     if not rel or rel.startswith(("/", "\\")) or ":" in rel.split("/")[0]:
         return None
-    target = (workspace / rel).resolve()
+    # Reject reserved device names in any path segment (Windows portability).
+    for seg in rel.replace("\\", "/").split("/"):
+        if seg.split(".")[0].strip().lower() in _RESERVED_NAMES:
+            return None
     try:
+        target = (workspace / rel).resolve()
         target.relative_to(workspace.resolve())
-    except ValueError:
+    except (ValueError, OSError):
+        # ValueError: escapes the workspace. OSError: the OS considers the path
+        # invalid (e.g. Windows strips trailing dots, so "..../x" is unusable).
         return None
     return target
 
 
 def write_files(workspace: Path, files: dict[str, str]) -> tuple[list[str], list[str]]:
-    """Write parsed blocks into the workspace. Returns (written, rejected)."""
+    """Write parsed blocks into the workspace. Returns (written, rejected).
+
+    A path the platform refuses is reported as rejected, never raised: a model
+    emitting a malformed filename must not crash the whole task.
+    """
     written, rejected = [], []
     for rel, content in files.items():
         target = _safe_target(workspace, rel)
         if target is None:
             rejected.append(rel)
             continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+        except OSError:
+            rejected.append(rel)
+            continue
         written.append(rel)
     return written, rejected
 

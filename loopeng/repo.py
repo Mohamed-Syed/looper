@@ -24,15 +24,43 @@ import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 from .models import RepoConfig, StepResult
 from .observability import trace
 
 _MAX_OUTPUT = 20_000
 
+# Hosts the access token may be sent to. The token is attached to git clone and
+# push, which contact the *configured* URL — so an unvalidated URL would leak
+# the credential to an arbitrary host. Defence in depth: today the URL comes
+# from the operator's own config, but a future web console or task-supplied URL
+# would make that exploitable, so we fail closed now.
+_DEFAULT_CREDENTIAL_HOSTS = {"github.com", "www.github.com"}
+
 
 class GitError(RuntimeError):
     pass
+
+
+class UntrustedRepositoryHost(GitError):
+    """Refused to send credentials to a host that is not allow-listed."""
+
+
+def _credential_host_allowed(url: str, extra_hosts: frozenset[str] = frozenset()) -> bool:
+    """True if the token may be sent to this URL's host.
+
+    Local paths (used by tests and `--local` clones) carry no credentials and
+    are always allowed; only network URLs are checked.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme in ("", "file"):
+        return True                      # local path — nothing transmitted
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme == "ssh" or url.startswith("git@"):
+        # SSH uses the user's own key agent, not our token.
+        return True
+    return host in (_DEFAULT_CREDENTIAL_HOSTS | {h.lower() for h in extra_hosts})
 
 
 def _redact(text: str, secrets: list[str]) -> str:
@@ -99,6 +127,16 @@ class Repository:
                  token: str = "",  # nosec B107 - empty default; real value comes
                                    # from the environment, never from source
                  timeout: int = 600):
+        # Fail closed BEFORE any network call: never hand the token to a host
+        # that is not explicitly trusted.
+        if token and not _credential_host_allowed(
+                cfg.url, frozenset(cfg.allowed_credential_hosts)):
+            host = urlparse(cfg.url).hostname or cfg.url
+            raise UntrustedRepositoryHost(
+                f"refusing to send the access token to '{host}'. Only "
+                f"github.com is trusted by default. If this is a GitHub "
+                f"Enterprise host, add it to the project's "
+                f"`repository.allowed_credential_hosts`.")
         self._cfg = cfg
         self._cache = cache_dir
         self._git = GitRunner(token=token, timeout=timeout)

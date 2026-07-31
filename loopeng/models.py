@@ -113,6 +113,10 @@ class RepoConfig:
     commit_author_email: str = "looper@users.noreply.github.com"
     # env var holding the token; the value itself never appears in config
     token_env: str = "GITHUB_TOKEN"
+    # Extra hosts the token may be sent to (e.g. a GitHub Enterprise domain).
+    # github.com is always trusted; anything else must be listed here, so a
+    # mistyped or hostile URL cannot exfiltrate the credential.
+    allowed_credential_hosts: list[str] = field(default_factory=list)
 
 
 @dataclass

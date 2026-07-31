@@ -138,6 +138,8 @@ def _load_projects() -> dict[str, ProjectConfig]:
                     "commit_author_email",
                     "looper@users.noreply.github.com"),
                 token_env=rd.get("token_env", "GITHUB_TOKEN"),
+                allowed_credential_hosts=list(
+                    rd.get("allowed_credential_hosts", [])),
             )
         pc = ProjectConfig(
             id=d["id"],
