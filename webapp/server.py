@@ -13,12 +13,15 @@ console and the CLI operate on one shared queue and state.
 from __future__ import annotations
 
 import asyncio
+import hmac
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from loopeng import observability
 from loopeng.config import load
@@ -28,6 +31,45 @@ from .engine import EngineController
 from .events import bus
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+# Unauthenticated by default — matches the zero-friction local-dev experience
+# (`python -m webapp` on your own laptop needs no setup). Set WEB_AUTH_TOKEN
+# before exposing this console beyond localhost: every /api/* call and the
+# WebSocket feed then require `Authorization: Bearer <token>`. This is the
+# console's only access control — nothing else gates delete/rerun/engine
+# stop/GitHub-publishing endpoints, so treat the token as seriously as the
+# GITHUB_TOKEN it can trigger.
+_AUTH_TOKEN = os.environ.get("WEB_AUTH_TOKEN", "")
+
+
+def _token_ok(conn) -> bool:
+    """Check a bearer token on either an HTTP Request or a WebSocket.
+
+    Accepts the token via the `Authorization: Bearer` header (HTTP clients,
+    tests, curl) or a `?token=` query parameter (the browser WebSocket API
+    cannot set custom headers on the handshake, so this is the only way an
+    in-browser client can authenticate the live feed).
+    """
+    if not _AUTH_TOKEN:
+        return True  # auth not configured — unchanged local-dev behavior
+    header = conn.headers.get("authorization", "")
+    prefix = "Bearer "
+    candidate = header[len(prefix):] if header.startswith(prefix) else ""
+    if not candidate:
+        candidate = conn.query_params.get("token", "")
+    # constant-time compare — a static credential must not leak via timing
+    return bool(candidate) and hmac.compare_digest(candidate, _AUTH_TOKEN)
+
+
+class _AuthMiddleware(BaseHTTPMiddleware):
+    """Gate every /api/* request (the WebSocket is checked separately in
+    api.py, since its handshake doesn't go through HTTP middleware the same
+    way). Static files and /healthz stay open — they carry no capability."""
+
+    async def dispatch(self, request: Request, call_next):
+        if request.url.path.startswith("/api") and not _token_ok(request):
+            return JSONResponse({"detail": "unauthorized"}, status_code=401)
+        return await call_next(request)
 
 
 @asynccontextmanager
@@ -53,6 +95,7 @@ def create_app() -> FastAPI:
         version="1.0.0",
         lifespan=lifespan,
     )
+    app.add_middleware(_AuthMiddleware)
     app.include_router(router)
 
     @app.get("/healthz")

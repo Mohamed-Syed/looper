@@ -17,6 +17,13 @@ ENV LOOP_HOME=/data \
     LOOP_CONFIG_DIR=/app/config \
     WEB_HOST=0.0.0.0 \
     WEB_PORT=8080
+
+# Run as an unprivileged user — the process handles untrusted task input and
+# shells out to git/semgrep/bandit, so it shouldn't have root in the container.
+RUN groupadd --system looper && useradd --system --gid looper --home /data looper \
+    && mkdir -p /data && chown -R looper:looper /data /app
+USER looper
+
 VOLUME ["/data"]
 EXPOSE 8080
 

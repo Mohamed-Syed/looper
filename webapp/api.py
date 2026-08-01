@@ -124,7 +124,10 @@ def output_raw(task_id: str, path: str):
 
 @router.get("/memory/{project}")
 def memory(project: str):
-    return {"project": project, "memory": services.project_memory(project)}
+    try:
+        return {"project": project, "memory": services.project_memory(project)}
+    except KeyError as exc:
+        raise HTTPException(404, str(exc))
 
 
 @router.get("/traces")
@@ -252,6 +255,15 @@ async def engine_stop(request: Request):
 
 @router.websocket("/ws")
 async def ws(websocket: WebSocket):
+    # WebSocket handshakes bypass HTTP middleware entirely in Starlette, so
+    # the same WEB_AUTH_TOKEN gate enforced on /api/* by _AuthMiddleware must
+    # be checked again here. Browsers' native WebSocket API cannot set custom
+    # headers, so the token also arrives as a query param; the Authorization
+    # header is honored too for non-browser clients (tests, curl, a proxy).
+    from .server import _token_ok  # local import: avoids a server<->api cycle
+    if not _token_ok(websocket):
+        await websocket.close(code=4401)  # 4401: private-use "unauthorized"
+        return
     await websocket.accept()
     q = bus.subscribe()
     try:

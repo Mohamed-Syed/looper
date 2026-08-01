@@ -172,7 +172,18 @@ def reject_task(task_id: str, reason: str = "") -> dict:
 # ---- memory ---------------------------------------------------------------
 
 def project_memory(project: str) -> str:
+    """Read a project's memory spine.
+
+    `project` arrives as a raw URL path segment. Unlike the write path (which
+    already rejects unknown ids), this had no such check — a project id like
+    `..\\some_secret_file` resolves outside the memory directory on Windows,
+    where pathlib treats backslash as a separator, giving arbitrary file read.
+    Constraining to configured project ids (always a safe a-z0-9_- slug per
+    config_writer._ID_RE) closes that off.
+    """
     cfg = load()
+    if project not in cfg.projects:
+        raise KeyError(f"unknown project '{project}'")
     return ProjectMemory(cfg.paths.home / "memory", project).read()
 
 

@@ -10,16 +10,29 @@ const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// Access token — only relevant when the server was started with
+// WEB_AUTH_TOKEN set (unset by default: no auth, nothing to configure here).
+// Stored in this browser's localStorage only; never sent anywhere but this
+// same-origin API.
+const AUTH_KEY = "looper-auth-token";
+const getAuthToken = () => localStorage.getItem(AUTH_KEY) || "";
+const setAuthToken = (t) => t ? localStorage.setItem(AUTH_KEY, t)
+                              : localStorage.removeItem(AUTH_KEY);
+function authHeaders(extra = {}) {
+  const t = getAuthToken();
+  return t ? { ...extra, Authorization: `Bearer ${t}` } : extra;
+}
+
 const api = {
   async get(p) {
-    const r = await fetch(p);
+    const r = await fetch(p, { headers: authHeaders() });
     if (!r.ok) throw await err(r);
     return r.json();
   },
   async send(method, p, body) {
     const r = await fetch(p, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : {},
+      headers: authHeaders(body ? { "Content-Type": "application/json" } : {}),
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!r.ok) throw await err(r);
@@ -31,6 +44,11 @@ const api = {
   del(p) { return this.send("DELETE", p); },
 };
 async function err(r) {
+  if (r.status === 401) {
+    return new Error(
+      "Unauthorized — this server requires an access token. Click 🔑 Access " +
+      "token in the sidebar and enter it.");
+  }
   let d = ""; try { d = (await r.json()).detail; } catch { d = r.statusText; }
   return new Error(typeof d === "string" ? d : JSON.stringify(d) || `HTTP ${r.status}`);
 }
@@ -604,13 +622,28 @@ $("#engineStop").addEventListener("click", async () => {
   catch (e) { toast(e.message, "err"); }
 });
 $("#themeToggle").addEventListener("click", toggleTheme);
+$("#authTokenBtn").addEventListener("click", () => {
+  const current = getAuthToken();
+  const next = prompt(
+    "Access token (only needed if this server was started with WEB_AUTH_TOKEN " +
+    "set). Leave blank to clear. Stored in this browser only.",
+    current);
+  if (next === null) return;           // cancelled
+  setAuthToken(next.trim());
+  toast(next.trim() ? "Access token saved" : "Access token cleared", "info");
+  location.reload();                    // re-run boot() + reconnect the WS with it
+});
 $("#refreshBtn").addEventListener("click", render);
 $$(".nav-item").forEach((b) => b.addEventListener("click", () => nav(b.dataset.view)));
 
 // ---- websocket ------------------------------------------------------------
 function connectWS() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/api/ws`);
+  // The browser WebSocket API cannot set custom headers on the handshake, so
+  // an access token (if configured server-side) travels as a query param.
+  const t = getAuthToken();
+  const qs = t ? `?token=${encodeURIComponent(t)}` : "";
+  const ws = new WebSocket(`${proto}://${location.host}/api/ws${qs}`);
   ws.onopen = () => { $("#wsStatus").className = "ws-status ws-up"; };
   ws.onclose = () => { $("#wsStatus").className = "ws-status ws-down"; setTimeout(connectWS, 3000); };
   ws.onmessage = (ev) => {
@@ -630,7 +663,10 @@ function debouncedRender() { clearTimeout(renderTimer); renderTimer = setTimeout
   applyTheme(localStorage.getItem("looper-theme") || "dark");
   try {
     state.projects = await api.get("/api/projects");
-  } catch { state.projects = []; }
+  } catch (e) {
+    state.projects = [];
+    if (String(e.message).startsWith("Unauthorized")) toast(e.message, "err");
+  }
   try { state.models = await api.get("/api/models"); } catch { state.models = []; }
   render();
   refreshEngine();

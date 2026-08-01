@@ -42,8 +42,16 @@ services:
       dockerfile: deploy/Dockerfile.web
     depends_on:
       - gateway
+    # SECURITY: bound to the loopback interface ONLY. Docker's short syntax
+    # ("8080:8080") publishes on ALL host interfaces (0.0.0.0) — on a machine
+    # with any exposed network interface (LAN, a cloud VM), that would make
+    # this unauthenticated-by-default console reachable by anyone on the
+    # network, with the ability to approve/publish real GitHub pull requests
+    # using GITHUB_TOKEN below. If you genuinely need access from another
+    # machine, set WEB_AUTH_TOKEN (see .env.example) and bind explicitly to
+    # the interface you intend — never re-widen this to bare "8080:8080".
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       GATEWAY_BASE_URL: http://gateway:4000/v1
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-loop-local}
@@ -55,6 +63,10 @@ services:
       NTFY_SERVER: ${NTFY_SERVER:-https://ntfy.sh}
       NTFY_TOPIC: ${NTFY_TOPIC:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      # Unset by default (matches local-dev-friendly zero-auth). Set this to
+      # require `Authorization: Bearer <token>` on every /api/* call and the
+      # WebSocket feed before exposing the console beyond your own machine.
+      WEB_AUTH_TOKEN: ${WEB_AUTH_TOKEN:-}
     volumes:
       - ../config:/app/config:ro
       - loopdata:/data

@@ -101,6 +101,14 @@ def main() -> int:
         assert "memory" in client.get("/api/memory/project1").json()
         assert isinstance(client.get("/api/traces").json(), list)
 
+        # unknown project rejected on BOTH memory endpoints (found during
+        # audit: the read side had no such check, letting a project id like
+        # "..\\some_file" resolve outside the memory dir on Windows, where
+        # pathlib treats backslash as a separator — arbitrary file read)
+        assert client.get("/api/memory/no-such-project").status_code == 404
+        assert client.put("/api/memory/no-such-project",
+                          json={"content": "x"}).status_code == 404
+
         # ---- NEW: dashboard grouping + drilldown ids ----------------------
         ov2 = client.get("/api/overview").json()
         assert "grouped" in ov2 and "group_ids" in ov2
