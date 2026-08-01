@@ -16,6 +16,22 @@ from pathlib import Path
 log = logging.getLogger("loopeng")
 _logs_dir: Path | None = None
 
+# Optional in-process listeners (e.g. the web console's live event bus). Each is
+# called with (event: str, fields: dict) on every trace. Kept dependency-free
+# and failure-isolated so a listener can never break the loop.
+_listeners: list = []
+
+
+def add_listener(fn) -> None:
+    """Register a callback invoked on every trace event. Idempotent."""
+    if fn not in _listeners:
+        _listeners.append(fn)
+
+
+def remove_listener(fn) -> None:
+    if fn in _listeners:
+        _listeners.remove(fn)
+
 
 def setup(logs_dir: Path) -> None:
     global _logs_dir
@@ -46,3 +62,14 @@ def trace(event: str, **fields) -> None:
     log.info("%s %s", event,
              " ".join(f"{k}={v}" for k, v in fields.items()
                       if k not in ("output", "content", "snapshot")))
+    # Fan out to in-process listeners (web live feed). Never let one break the loop.
+    if _listeners:
+        safe = {k: v for k, v in fields.items()
+                if k not in ("output", "content", "snapshot")}
+        for fn in list(_listeners):
+            try:
+                fn(event, safe)
+            except Exception:  # nosec B110 - noqa: BLE001
+                # A broken listener (e.g. a dropped WebSocket) must never break
+                # the loop or lose a trace event for other listeners/the log.
+                pass

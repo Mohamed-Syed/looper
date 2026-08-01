@@ -42,9 +42,12 @@ class Task:
     status: str = "pending"
     attempts: int = 0
     result: str = ""
+    created_at: float = 0.0
+    updated_at: float = 0.0
 
     @staticmethod
     def from_row(row: Any) -> "Task":
+        keys = row.keys() if hasattr(row, "keys") else []
         return Task(
             id=row["id"],
             description=row["description"],
@@ -53,6 +56,8 @@ class Task:
             status=row["status"],
             attempts=row["attempts"],
             result=row["result"],
+            created_at=row["created_at"] if "created_at" in keys else 0.0,
+            updated_at=row["updated_at"] if "updated_at" in keys else 0.0,
         )
 
 
@@ -67,6 +72,23 @@ class Subtask:
 class Plan:
     subtasks: list[Subtask]
     notes: str = ""
+
+    def to_json(self) -> str:
+        return json.dumps({
+            "subtasks": [{"id": s.id, "title": s.title,
+                         "instructions": s.instructions}
+                        for s in self.subtasks],
+            "notes": self.notes,
+        })
+
+    @staticmethod
+    def from_json(text: str) -> "Plan":
+        data = json.loads(text)
+        return Plan(
+            subtasks=[Subtask(id=s["id"], title=s["title"],
+                              instructions=s["instructions"])
+                     for s in data.get("subtasks", [])],
+            notes=data.get("notes", ""))
 
 
 @dataclass
@@ -131,4 +153,35 @@ class ProjectConfig:
     effort: str = "high"
     verify: list[str] = field(default_factory=list)
     require_approval: bool = True   # human confirmation before publish
+    # Approval workflow (supersedes the require_approval bool when set):
+    #   "required" — human gate before publish (the default, safest)
+    #   "plan"     — human gate right after PLAN, then auto-publish once gates pass
+    #   "auto"     — no human gate; publish automatically after all gates pass
+    #   "bypass"   — no human gate AND skip the maker/checker review stage
+    # Default is "" (unset), NOT a concrete mode — see __post_init__. A
+    # non-empty default here would only let the require_approval bool fallback
+    # apply to callers that happen to pass approval_mode="" explicitly (as the
+    # YAML loader does), silently NOT applying it to any other construction
+    # path (tests, the web console's project editor, future code). Resolving
+    # in __post_init__ makes every construction path — YAML, tests, webapp —
+    # behave identically.
+    approval_mode: str = ""
     repository: "RepoConfig | None" = None   # None = greenfield generation
+
+    def __post_init__(self) -> None:
+        if not self.approval_mode:
+            # Back-compat: derive from the legacy bool.
+            self.approval_mode = "required" if self.require_approval else "auto"
+        elif self.approval_mode not in APPROVAL_MODES:
+            # Fail SAFE, not open: an unrecognized mode (typo in a hand-edited
+            # YAML file, a bad value from the web console) must never silently
+            # disable the human approval gate. Falling through as if it were
+            # "auto" would do exactly that, so reject it loudly instead.
+            raise ValueError(
+                f"invalid approval_mode {self.approval_mode!r} for project "
+                f"{self.id!r} — must be one of {APPROVAL_MODES}")
+        # Keep the bool consistent for any legacy code that still reads it.
+        self.require_approval = self.approval_mode in ("required", "plan")
+
+
+APPROVAL_MODES = ("required", "plan", "auto", "bypass")

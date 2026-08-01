@@ -1,0 +1,6 @@
+# Web console dependencies (in addition to requirements.txt).
+# Still provider-agnostic — the web layer reuses the loopeng core; it only adds
+# an ASGI server and framework. No vendor AI SDK.
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+websockets>=12.0

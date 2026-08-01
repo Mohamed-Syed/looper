@@ -91,6 +91,36 @@ class Store:
                 "SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
         return Task.from_row(row) if row else None
 
+    def delete(self, task_id: str) -> bool:
+        """Remove a task from the queue entirely. Returns True if a row went."""
+        with self._db() as conn:
+            cur = conn.execute("DELETE FROM tasks WHERE id=?", (task_id,))
+        return cur.rowcount > 0
+
+    def requeue(self, task_id: str, refresh_verify: bool = True) -> bool:
+        """Reset a terminal task back to 'pending' so the daemon runs it again.
+
+        `refresh_verify` (default True) also clears the task's captured
+        `verify_commands`, so the rerun falls back to the project's CURRENT
+        `verify:` list (`loop.py` does `task.verify_commands or
+        project.verify`). Without this, "run again" replays whatever commands
+        were captured at the ORIGINAL submit time — including ones that have
+        since been tightened or fixed in the project config, silently
+        defeating the update. Pass `refresh_verify=False` to keep the task's
+        original commands verbatim instead.
+        """
+        with self._db() as conn:
+            if refresh_verify:
+                cur = conn.execute(
+                    "UPDATE tasks SET status='pending', attempts=0, result='',"
+                    " verify_commands='[]', updated_at=? WHERE id=?",
+                    (time.time(), task_id))
+            else:
+                cur = conn.execute(
+                    "UPDATE tasks SET status='pending', attempts=0, result='',"
+                    " updated_at=? WHERE id=?", (time.time(), task_id))
+        return cur.rowcount > 0
+
     def all(self) -> list[Task]:
         with self._db() as conn:
             rows = conn.execute(

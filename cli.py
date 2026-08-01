@@ -12,6 +12,7 @@ import argparse
 import sys
 
 from loopeng.config import load
+from loopeng.loop import approve_task, reject_task
 from loopeng.models import Task
 from loopeng.state import Store
 
@@ -113,34 +114,28 @@ def cmd_status(_args) -> None:
 
 
 def cmd_approve(args) -> None:
+    cfg = load()
     store = _store()
-    task = store.get(args.task_id)
-    if not task:
-        print(f"no task {args.task_id}", file=sys.stderr)
+    try:
+        task = approve_task(store, cfg, args.task_id)
+    except (KeyError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
         sys.exit(1)
-    if task.status != "awaiting_approval":
-        print(f"task {task.id} is '{task.status}', not awaiting approval",
-              file=sys.stderr)
-        sys.exit(1)
-    task.status = "approved"
-    store.update(task)
-    print(f"approved {task.id} — the daemon will publish it on the next heartbeat")
+    if task.status == "pending":
+        print(f"plan approved for {task.id} — the daemon will build it "
+              "starting on the next heartbeat")
+    else:
+        print(f"approved {task.id} — the daemon will publish it on the next heartbeat")
 
 
 def cmd_reject(args) -> None:
     store = _store()
-    task = store.get(args.task_id)
-    if not task:
-        print(f"no task {args.task_id}", file=sys.stderr)
+    try:
+        reject_task(store, args.task_id, args.reason)
+    except (KeyError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
         sys.exit(1)
-    if task.status != "awaiting_approval":
-        print(f"task {task.id} is '{task.status}', not awaiting approval",
-              file=sys.stderr)
-        sys.exit(1)
-    task.status = "blocked"
-    task.result = f"rejected by user: {args.reason or 'no reason given'}"
-    store.update(task)
-    print(f"rejected {task.id} (status: blocked). "
+    print(f"rejected {args.task_id} (status: blocked). "
           "Resubmit with changes when ready.")
 
 

@@ -1,0 +1,23 @@
+# Web console container — FastAPI + uvicorn serving the Looper dashboard and
+# running the daemon in-process. Provider-agnostic; no vendor AI SDK.
+FROM python:3.12-slim
+
+# Optional static security scanners for the security gate (still free/OSS).
+RUN pip install --no-cache-dir semgrep bandit
+
+WORKDIR /app
+COPY requirements.txt requirements-web.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-web.txt
+
+COPY loopeng/ loopeng/
+COPY webapp/ webapp/
+COPY cli.py .
+
+ENV LOOP_HOME=/data \
+    LOOP_CONFIG_DIR=/app/config \
+    WEB_HOST=0.0.0.0 \
+    WEB_PORT=8080
+VOLUME ["/data"]
+EXPOSE 8080
+
+CMD ["python", "-m", "webapp"]

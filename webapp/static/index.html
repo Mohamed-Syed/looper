@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Looper — Autonomous Coding Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⟳</text></svg>" />
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">⟳</span>
+        <div>
+          <div class="brand-name">Looper</div>
+          <div class="brand-sub">AUTONOMOUS CONSOLE</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-view="dashboard"><span>◇</span> Dashboard</button>
+        <button class="nav-item" data-view="tasks"><span>☰</span> Tasks</button>
+        <button class="nav-item" data-view="submit"><span>＋</span> New Task</button>
+        <button class="nav-item" data-view="projects"><span>▤</span> Projects</button>
+        <button class="nav-item" data-view="models"><span>◈</span> Models</button>
+        <button class="nav-item" data-view="memory"><span>✵</span> Memory</button>
+        <button class="nav-item" data-view="traces"><span>≋</span> Live Feed</button>
+      </nav>
+
+      <div class="engine-panel">
+        <div class="engine-head">
+          <span class="engine-title">ENGINE</span>
+          <span id="engineDot" class="dot dot-off"></span>
+        </div>
+        <div id="engineMeta" class="engine-meta">stopped</div>
+        <div class="engine-btns">
+          <button id="engineStart" class="btn btn-primary btn-sm">Start</button>
+          <button id="engineStop" class="btn btn-ghost btn-sm" disabled>Stop</button>
+        </div>
+        <div class="sidebar-foot">
+          <button id="themeToggle" class="theme-toggle" title="Toggle light / dark">
+            <span class="theme-icon">🌙</span><span class="theme-label">Dark</span>
+          </button>
+          <span id="wsStatus" class="ws-status ws-down" title="live connection">● live</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <h1 id="viewTitle">Dashboard</h1>
+        <div class="topbar-actions">
+          <button id="refreshBtn" class="btn btn-ghost btn-sm">⟲ Refresh</button>
+        </div>
+      </header>
+      <section id="view" class="view"></section>
+    </main>
+  </div>
+
+  <div id="modal" class="modal hidden">
+    <div id="modalBox" class="modal-box"></div>
+  </div>
+  <div id="toasts" class="toasts"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

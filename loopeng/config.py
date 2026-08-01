@@ -150,6 +150,7 @@ def _load_projects() -> dict[str, ProjectConfig]:
             effort=d.get("effort", "high"),
             verify=list(d.get("verify", [])),
             require_approval=bool(d.get("require_approval", True)),
+            approval_mode=str(d.get("approval_mode", "")),
             repository=repo,
         )
         projects[pc.id] = pc
