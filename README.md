@@ -100,6 +100,34 @@ You act exactly twice: **submit** at the start, **approve** at the end.
 Everything between is automatic. *(No daemon running = nothing runs; tasks
 simply wait in the queue.)*
 
+## Web console
+
+Prefer a browser to the CLI? Looper ships a full web console — a dark-themed
+dashboard that exposes every capability above (submit, live status, the approval
+gate, per-project memory, the model registry, and a live event feed) and runs
+the autonomous engine **in-process**, so you start/stop it with a button.
+
+```bash
+pip install -r requirements.txt -r requirements-web.txt
+python -m webapp                       # http://localhost:8080
+```
+
+Or bring up the whole stack (Ollama + LiteLLM gateway + console) under Docker /
+WSL2:
+
+```bash
+cd deploy && docker compose -f docker-compose.web.yml up -d --build
+# then: open http://localhost:8080
+```
+
+The backend is FastAPI (REST + a WebSocket live feed); the front end is a
+dependency-free ES-module SPA (no build step). It reuses the exact same
+`loopeng` core as the CLI, so both share one queue and one state DB. API-key
+values are never exposed by the UI — only whether each key's env var is set.
+
+> The console has **no authentication** and is intended for localhost or a
+> trusted network. Add an auth layer before exposing it publicly.
+
 ## Switching models
 
 The entire model layer is one file, [`config/litellm.yaml`](config/litellm.yaml).
