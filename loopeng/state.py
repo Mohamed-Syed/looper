@@ -24,8 +24,17 @@ CREATE TABLE IF NOT EXISTS tasks (
     status          TEXT NOT NULL DEFAULT 'pending',
     attempts        INTEGER NOT NULL DEFAULT 0,
     result          TEXT NOT NULL DEFAULT '',
+    activity        TEXT NOT NULL DEFAULT '',
+    stage           TEXT NOT NULL DEFAULT '',
+    agent           TEXT NOT NULL DEFAULT '',
+    thinking        TEXT NOT NULL DEFAULT '',
+    question        TEXT NOT NULL DEFAULT '',
     created_at      REAL NOT NULL,
     updated_at      REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
 CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id);
@@ -51,18 +60,78 @@ class Store:
     def init(self) -> None:
         with self._db() as conn:
             conn.executescript(_SCHEMA)
+        self._migrate()
 
     def add(self, task: Task) -> None:
+        """Insert a task, allocating a sequential `#1000XXXX` id.
+
+        Ids are ticket-style and monotonic rather than uuid hex so the user can
+        read and quote them. The counter lives in `meta` and is bumped inside
+        the same transaction as the INSERT, so concurrent submits cannot
+        collide. A caller-supplied real id (e.g. a rerun copying an existing
+        task) is preserved; only placeholder `#TMP...` ids are replaced.
+        """
         now = time.time()
         with self._db() as conn:
+            if task.id.startswith("#TMP") or not task.id:  # placeholder only
+                task.id = self._next_id(conn)
             conn.execute(
                 "INSERT INTO tasks (id, project_id, description, verify_commands,"
-                " status, attempts, result, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " status, attempts, result, activity, stage, agent, thinking,"
+                " question, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (task.id, task.project_id, task.description,
                  json.dumps(task.verify_commands), task.status, task.attempts,
-                 task.result, now, now),
+                 task.result, task.activity, task.stage, task.agent,
+                 task.thinking, task.question, now, now),
             )
+
+    @staticmethod
+    def _next_id(conn) -> str:
+        """Allocate the next `#1000XXXX` id inside the caller's transaction."""
+        conn.execute("CREATE TABLE IF NOT EXISTS meta "
+                     "(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        row = conn.execute(
+            "SELECT value FROM meta WHERE key='task_seq'").fetchone()
+        seq = int(row["value"]) if row else 10000000
+        seq += 1
+        conn.execute("INSERT INTO meta (key, value) VALUES ('task_seq', ?) "
+                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                     (str(seq),))
+        # Stored WITHOUT the leading '#': the id travels in URL paths
+        # (/api/tasks/{id}, /preview/{id}/...) and a literal '#' is a fragment
+        # delimiter, so the server would never receive it. The '#' is a
+        # DISPLAY concern — see Task.display_id / _task_dict("display_id").
+        return str(seq)
+
+    def _migrate(self) -> None:
+        """Add columns introduced after the initial schema without dropping data."""
+        with self._db() as conn:
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
+            for col in ("activity", "stage", "agent", "thinking", "question"):
+                if col not in cols:
+                    conn.execute(
+                        f"ALTER TABLE tasks ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+            # Seed the id counter above any pre-existing sequential ids so a
+            # database created before this change keeps allocating upward
+            # instead of colliding with an id that is already taken.
+            conn.execute("CREATE TABLE IF NOT EXISTS meta "
+                         "(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            if not conn.execute(
+                    "SELECT 1 FROM meta WHERE key='task_seq'").fetchone():
+                top = 10000000
+                for r in conn.execute("SELECT id FROM tasks"):
+                    raw = str(r[0]).lstrip("#")
+                    if raw.isdigit():
+                        top = max(top, int(raw))
+                conn.execute(
+                    "INSERT INTO meta (key, value) VALUES ('task_seq', ?)",
+                    (str(top),))
+
+    def init(self) -> None:
+        with self._db() as conn:
+            conn.executescript(_SCHEMA)
+        self._migrate()
 
     def claim_pending(self, limit: int) -> list[Task]:
         """Atomically move up to `limit` pending tasks to 'planning'."""
@@ -79,11 +148,23 @@ class Store:
         return tasks
 
     def update(self, task: Task) -> None:
+        """Persist the whole mutable task row.
+
+        `description` and `verify_commands` are included deliberately: the web
+        console's PATCH /api/tasks/{id} edits a task's brief before a rerun, and
+        an update that skipped these columns made that edit a silent no-op —
+        the API returned the mutated in-memory object while the DB kept the old
+        brief, so the leader re-planned from the stale description.
+        """
         with self._db() as conn:
             conn.execute(
-                "UPDATE tasks SET status=?, attempts=?, result=?, updated_at=?"
-                " WHERE id=?",
-                (task.status, task.attempts, task.result, time.time(), task.id))
+                "UPDATE tasks SET description=?, verify_commands=?, status=?,"
+                " attempts=?, result=?, activity=?, stage=?, agent=?,"
+                " thinking=?, question=?, updated_at=? WHERE id=?",
+                (task.description, json.dumps(task.verify_commands),
+                 task.status, task.attempts, task.result, task.activity,
+                 task.stage, task.agent, task.thinking, task.question,
+                 time.time(), task.id))
 
     def get(self, task_id: str) -> Task | None:
         with self._db() as conn:
@@ -113,12 +194,13 @@ class Store:
             if refresh_verify:
                 cur = conn.execute(
                     "UPDATE tasks SET status='pending', attempts=0, result='',"
-                    " verify_commands='[]', updated_at=? WHERE id=?",
+                    " activity='', verify_commands='[]', updated_at=? WHERE id=?",
                     (time.time(), task_id))
             else:
                 cur = conn.execute(
                     "UPDATE tasks SET status='pending', attempts=0, result='',"
-                    " updated_at=? WHERE id=?", (time.time(), task_id))
+                    " activity='', updated_at=? WHERE id=?",
+                    (time.time(), task_id))
         return cur.rowcount > 0
 
     def all(self) -> list[Task]:

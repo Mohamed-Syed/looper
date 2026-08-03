@@ -18,7 +18,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -26,9 +26,19 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from loopeng import observability
 from loopeng.config import load
 
+from . import services
 from .api import router
 from .engine import EngineController
 from .events import bus
+
+# Persisted provider keys (`.env.local`, written by PUT /api/providers/{id}/key)
+# are loaded here so a restart keeps them live. Plain `.env` is intentionally
+# NOT auto-loaded — `python -m webapp` (the dev entrypoint) handles that.
+try:
+    from dotenv import load_dotenv as _load_dotenv
+    _load_dotenv(Path(__file__).resolve().parent.parent / ".env.local")
+except Exception:  # noqa: BLE001 — optional dependency; never block startup
+    pass
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -101,6 +111,27 @@ def create_app() -> FastAPI:
     @app.get("/healthz")
     def healthz():
         return {"ok": True}
+
+    # Live preview of a task's published output (item 2). Registered BEFORE the
+    # catch-all static mount below, which would otherwise swallow this path.
+    # Served from the console itself so the user can verify a deliverable
+    # without hunting for the folder and running it by hand.
+    @app.get("/preview/{task_id}/{rel:path}")
+    def preview(task_id: str, rel: str):
+        from fastapi.responses import Response
+        try:
+            found = services.preview_file(task_id, rel)
+        except ValueError as exc:          # path traversal
+            raise HTTPException(400, str(exc))
+        if found is None:
+            raise HTTPException(404, "not found")
+        data, ctype = found
+        # Sandboxed: model-authored HTML is untrusted, so it must not be able
+        # to script against the console's own origin or be embedded elsewhere.
+        return Response(content=data, media_type=ctype, headers={
+            "X-Frame-Options": "SAMEORIGIN",
+            "Content-Security-Policy": "sandbox allow-scripts allow-forms;",
+        })
 
     if STATIC_DIR.exists():
         # index served explicitly so the root path returns the SPA shell.

@@ -23,7 +23,8 @@ from .config import Config
 from .gateway import Gateway
 from .harness import files, verify
 from .memory import ProjectMemory
-from .models import Milestone, Plan, ProjectConfig, Task
+from .models import (Milestone, Plan, ProjectConfig, STAGE_AGENT, Task,
+                     StepResult)
 from .notify import Notifier
 from .observability import trace
 from .repo import Repository
@@ -227,6 +228,28 @@ class TaskRunner:
         return (f"Repository file tree (tracked files):\n{tree}\n\n"
                 f"File contents (truncated to fit):\n{files.snapshot(ws)}")
 
+    def _attachment_context(self, task: Task) -> str:
+        """Read user-supplied task attachments (the 'add files' option) as context.
+
+        Returns a markdown block with each attached file's text, or "" if there
+        are none. This is how the user gives the leader reference material
+        (specs, examples, assets) without writing any code themselves.
+        """
+        d = self._cfg.paths.home / "attachments" / task.id
+        if not d.exists():
+            return ""
+        parts = []
+        for f in sorted(d.iterdir()):
+            if not f.is_file():
+                continue
+            try:
+                text = f.read_text(encoding="utf-8", errors="ignore")
+            except Exception:
+                continue
+            parts.append(f"=== attached file: {f.name} ===\n{text[:12000]}")
+        return ("\n\n--- USER-ATTACHED FILES (reference material) ---\n"
+                + "\n\n".join(parts)) if parts else ""
+
     async def _terminal(self, task: Task, status: str, result: str,
                         milestone: Milestone, detail: str = "") -> None:
         """Reach a terminal state: persist, REMEMBER, and notify — one path.
@@ -245,10 +268,92 @@ class TaskRunner:
 
     def _set(self, task: Task, status: str, result: str | None = None) -> None:
         task.status = status
+        # Keep the live view's stage/agent in lockstep with status so the task
+        # detail panel can render "who is working, on what stage" without the
+        # pipeline having to remember to set it at every call site.
+        if status in STAGE_AGENT:
+            task.stage = status
+            task.agent = STAGE_AGENT[status]
         if result is not None:
             task.result = result[:4000]
         self._store.update(task)
-        trace("task.status", task=task.id, project=task.project_id, status=status)
+        trace("task.status", task=task.id, project=task.project_id,
+              status=status, stage=task.stage, agent=task.agent)
+
+    async def _needs_input(self, task: Task, question: str,
+                           context: str = "") -> None:
+        """Park a task on the user instead of failing it (the no-dead-end rule).
+
+        The user's requirement is that a task they created must never come to
+        rest in `failed`. Whenever the pipeline would previously have given up,
+        it now stores the leader's question, moves to the PAUSED `needs_input`
+        state, and pushes a notification. The user answers in the leader chat
+        (`POST /api/tasks/{id}/chat`), which requeues the task so it resumes
+        from where it stopped rather than restarting.
+
+        `needs_input` is deliberately NOT terminal: the daemon will not requeue
+        it on its own, and it is not counted as a failure anywhere.
+        """
+        task.question = question[:4000]
+        self._set(task, "needs_input",
+                  f"[NEEDS_INPUT] {question}\n\n{context}".strip())
+        self._activity(task, f"Leader needs your input: {question[:160]}")
+        await self._emit(Milestone.NEEDS_ATTENTION, task,
+                         f"❓ Needs your input: {question[:400]}")
+
+    def _think(self, task: Task, agent: str, text: str) -> None:
+        """Record what an agent is currently reasoning about (live view).
+
+        Stored on the task (so the detail panel can poll it) AND emitted as a
+        trace event (so the live WebSocket feed streams it in real time).
+        """
+        task.thinking = (text or "")[:2000]
+        task.agent = agent
+        self._store.update(task)
+        trace("task.thinking", task=task.id, agent=agent,
+              thinking=(text or "")[:400])
+
+    def _activity(self, task: Task, line: str) -> None:
+        """Record a live 'what the agent is doing right now' line (no status change).
+
+        Surfaced in the web console's task list so the user can see, for an
+        in-flight task, which agent (Leader/Worker/Security/Verify) is acting
+        and on what — instead of just a generic spinner.
+        """
+        task.activity = line[:300]
+        self._store.update(task)
+        trace("task.activity", task=task.id, activity=line[:120])
+        self._append_summary(task, line)
+
+    def _summary_path(self, task: Task) -> Path:
+        base = self._cfg.paths.home / "assistant" / "task_summaries"
+        base.mkdir(parents=True, exist_ok=True)
+        return base / f"{task.id}.md"
+
+    def _append_summary(self, task: Task, line: str) -> None:
+        """Live per-task session summary, owned by the leader pipeline.
+
+        Created on first write and appended at each stage so the user can open
+        it at any time to see exactly what the leader/worker have done and what
+        they're doing now. Deleted automatically when the task is cleared
+        (services.delete_task / clear_tasks remove the file).
+        """
+        try:
+            p = self._summary_path(task)
+            header = (
+                f"# Task {task.id} — session summary\n\n"
+                f"- **Project:** {task.project_id}\n"
+                f"- **Description:** {task.description}\n"
+                f"- **Leader:** {self._cfg.project(task.project_id).leader}\n"
+                f"- **Worker:** {self._cfg.project(task.project_id).worker}\n\n"
+                f"## Activity log\n")
+            if not p.exists():
+                p.write_text(header, encoding="utf-8")
+            ts = time.strftime("%H:%M:%S")
+            with p.open("a", encoding="utf-8") as fh:
+                fh.write(f"- `{ts}` {line}\n")
+        except Exception as exc:  # never let summary I/O break the pipeline
+            trace("summary.error", task=task.id, error=str(exc)[:120])
 
     async def _emit(self, milestone: Milestone, task: Task, detail: str = "") -> None:
         try:
@@ -294,6 +399,8 @@ class TaskRunner:
     async def _fix(self, task: Task, ws: Path, worker: Worker,
                    feedback: str, reason: str,
                    authored: set[str] | None = None) -> None:
+        self._activity(
+            task, f"Worker ({worker._model}): fixing — {reason.replace('_', ' ')}")
         trace("fix.start", task=task.id, reason=reason)
         reply = await worker.generate(
             f"Fix the project so the failure below is resolved.\n"
@@ -306,8 +413,16 @@ class TaskRunner:
                            commands: list[str],
                            authored: set[str] | None = None) -> bool:
         timeout = self._cfg.loop.command_timeout_s
+        # Deliverable-aware gate: for browser/web tasks, the artifact MUST be a
+        # real, self-contained HTML file — not a Python dump or a no-op. This is
+        # the system-level guard that stops the verify gate (e.g. `compileall`,
+        # a no-op for HTML) from publishing the wrong deliverable type.
+        deliverable = self._deliverable_check(task, ws)
         for attempt in range(self._cfg.loop.max_attempts):
             r = await verify.run_verification(ws, commands, timeout)
+            # Combine the command gate with the deliverable gate.
+            if deliverable is not None and not deliverable.ok:
+                r = deliverable
             if r.ok:
                 task.result = r.output[:4000]
                 return True
@@ -318,7 +433,61 @@ class TaskRunner:
                 return False
             await self._fix(task, ws, worker, r.output,
                             "verification-failure", authored)
+            # Re-evaluate the deliverable gate after the fix too.
+            deliverable = self._deliverable_check(task, ws)
         return False
+
+    def _deliverable_check(self, task: Task, ws: Path):
+        """Enforce the artifact type implied by the task brief.
+
+        Returns a StepResult (ok / message) when the brief names a specific
+        deliverable type we can check statically, else None (no extra gate).
+        Browser/web tasks must produce a self-contained index.html (top-level)
+        with a <canvas> and a <script> — a Python runtime dump or an unrelated
+        nested .html (e.g. bundled docs) must NOT satisfy this gate. We only
+        look at TOP-LEVEL html files, never descending into Python/, node_modules/,
+        etc., so bundled runtime documentation cannot masquerade as the deliverable.
+        """
+        desc = (task.description or "").lower()
+        wants_html = any(k in desc for k in
+                        ("browser", "html", "web page", "webpage", "web app",
+                         "single html", "playable", "canvas"))
+        if not wants_html:
+            return None
+        # Only top-level .html files count as the deliverable.
+        htmls = [p for p in ws.iterdir()
+                 if p.is_file() and p.suffix.lower() == ".html"]
+        # Prefer index.html; otherwise require exactly one top-level html.
+        html = ws / "index.html"
+        if not html.exists():
+            if len(htmls) == 1:
+                html = htmls[0]
+            elif not htmls:
+                return StepResult(
+                    False,
+                    "DELIVERABLE GATE: this is a browser/web task but no "
+                    "top-level *.html was produced. Generate a self-contained "
+                    "index.html (canvas + script), not a Python app.")
+            else:
+                return StepResult(
+                    False,
+                    "DELIVERABLE GATE: multiple top-level .html files found — "
+                    "produce a single self-contained index.html.")
+        try:
+            text = html.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            return StepResult(False, "DELIVERABLE GATE: index.html unreadable.")
+        if "<canvas" not in text:
+            return StepResult(
+                False,
+                "DELIVERABLE GATE: index.html has no <canvas> element — "
+                "build the game on a canvas.")
+        if "<script" not in text:
+            return StepResult(
+                False,
+                "DELIVERABLE GATE: index.html has no <script> — the game "
+                "logic must run in-page (no server/build step).")
+        return None
 
     async def _security_loop(self, task: Task, ws: Path, worker: Worker,
                              security: SecurityAgent, commands: list[str],
@@ -457,6 +626,25 @@ class TaskRunner:
             # already approved on a prior pass.
             self._set(task, "planning")
             mode = getattr(project, "approval_mode", "required")
+
+            # 0. REQUIREMENTS PRE-FLIGHT — never start building on a brief the
+            #    leader cannot act on without guessing. If anything essential
+            #    is missing the task parks in `needs_input` and the user is
+            #    asked in the leader chat. Skipped when resuming (the user has
+            #    already answered) and when the task was reworked with notes.
+            if not task.question and task.attempts == 0:
+                ready, questions = await leader.check_requirements(
+                    task.description,
+                    memory=self._memory(task.project_id).read(),
+                    attachments=self._attachment_context(task))
+                if not ready and questions:
+                    await self._needs_input(
+                        task,
+                        "Before I start I need a few things confirmed:\n"
+                        + "\n".join(f"- {q}" for q in questions),
+                        "Reply in this chat and I'll begin.")
+                    return
+
             # Back-compat: code (and tests) may toggle the legacy bool at
             # runtime. If approval was explicitly disabled, a "required"/"plan"
             # human gate downgrades to "auto" (publish once gates pass).
@@ -466,18 +654,29 @@ class TaskRunner:
                 mode == "plan" and task.id in _plan_approved_ids(self._cfg))
 
             # 1. PLAN — informed by project memory and, for repo-backed tasks,
-            #    by the existing codebase. If this task already cleared its
-            #    plan gate, reuse the EXACT plan the user approved instead of
-            #    asking the leader again — a fresh call can produce a
-            #    genuinely different plan (non-deterministic models), which
-            #    would make the approval meaningless.
-            plan = (_load_pending_plan(self._cfg, task.id)
-                   if resuming_approved_plan else None)
-            if plan is None:
+            #    by the existing codebase.
+            #
+            # RESUME-FROM-FAILURE: on a rerun we reuse the plan the leader
+            # already produced (persisted to plan_pending/<id>.json) instead of
+            # re-planning from scratch. A fresh leader call is non-deterministic
+            # and would discard the work already done in the workspace. The
+            # plan file is cleared whenever the user edits the task description
+            # (services.update_task_description), so a changed brief always
+            # re-plans. If no saved plan exists (first run), plan fresh and
+            # persist it for future resumes.
+            saved_plan = _load_pending_plan(self._cfg, task.id)
+            if saved_plan is None:
+                self._activity(
+                    task, f"Leader ({project.leader}): planning subtasks")
                 plan = await leader.plan(
                     task.description,
                     memory=self._memory(task.project_id).read(),
-                    codebase=codebase)
+                    codebase=(codebase + self._attachment_context(task)))
+                _save_pending_plan(self._cfg, task.id, plan)
+            else:
+                plan = saved_plan
+                self._activity(
+                    task, f"Leader ({project.leader}): resuming with saved plan")
 
             # 1b. PLAN-GATE (approval_mode == "plan"): pause for the user to
             #     approve the plan BEFORE any building happens, persisting the
@@ -499,22 +698,39 @@ class TaskRunner:
 
             # 2. DISPATCH
             self._set(task, "working")
+            self._activity(
+                task, f"Worker ({project.worker}): building {len(plan.subtasks)} subtask(s)")
             await self._dispatch(plan, ws, worker, project.worker_concurrency,
                                  codebase=codebase, authored=authored)
 
             # 3. VERIFY
             self._set(task, "verifying")
+            self._activity(task, "Verify: running gates (compile / tests)")
             if not await self._verify_loop(task, ws, worker, commands, authored):
-                await self._terminal(task, "failed", task.result,
-                                     Milestone.BUILD_FAILED)
+                # NO-DEAD-END: verification exhausted its retries. Previously
+                # this ended in `failed`. Now the leader asks the user how to
+                # proceed and the task parks in `needs_input`, resumable.
+                await self._needs_input(
+                    task,
+                    "Verification is still failing after my retries. How "
+                    "should I proceed — relax the gate, change the approach, "
+                    "or is a requirement missing?",
+                    task.result)
                 return
 
             # 4. SECURE
             self._set(task, "securing")
+            self._activity(task, "Security: scanning for vulnerabilities")
             if not await self._security_loop(task, ws, worker, security, commands,
                                              authored):
-                await self._terminal(task, "blocked", task.result,
-                                     Milestone.NEEDS_ATTENTION)
+                # NO-DEAD-END: park on the user rather than dead-ending in
+                # `blocked`; the security finding is the question.
+                await self._needs_input(
+                    task,
+                    "The security review is blocking this build. Should I "
+                    "rework it to satisfy the finding, or do you want to "
+                    "accept/waive it?",
+                    task.result)
                 return
 
             # 5. REVIEW (maker/checker). For a repo-backed task the DIFF is the
@@ -522,6 +738,8 @@ class TaskRunner:
             #    "bypass" mode skips the maker/checker review entirely.
             if mode != "bypass":
                 self._set(task, "reviewing")
+                self._activity(
+                    task, f"Leader ({project.leader}): reviewing the build")
                 await self._emit(Milestone.READY_FOR_REVIEW, task)
                 if repo is not None:
                     changes = await repo.diff(ws, sorted(authored))
@@ -542,8 +760,11 @@ class TaskRunner:
                     await self._fix(task, ws, worker, review.feedback,
                                     "reviewer-revise", authored)
                     if not await self._verify_loop(task, ws, worker, commands, authored):
-                        await self._terminal(task, "failed", task.result,
-                                             Milestone.BUILD_FAILED)
+                        await self._needs_input(
+                            task,
+                            "Verification still fails after the reviewer's "
+                            "requested revision. How should I proceed?",
+                            task.result)
                         return
                     passed, _f, report = await security.scan(ws)
                     if not passed:
@@ -576,5 +797,10 @@ class TaskRunner:
         except Exception as exc:
             trace("task.error", task=task.id,
                   error=f"{type(exc).__name__}: {exc}")
-            await self._terminal(task, "failed", f"{type(exc).__name__}: {exc}",
-                                 Milestone.NEEDS_ATTENTION)
+            # NO-DEAD-END: even an unexpected crash becomes a question rather
+            # than a failed task the user has to rescue manually.
+            await self._needs_input(
+                task,
+                "I hit an unexpected error and need your guidance to "
+                "continue.",
+                f"{type(exc).__name__}: {exc}")

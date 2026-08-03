@@ -7,10 +7,13 @@ Every CLI capability is here, plus live streaming:
   GET  /api/tasks                     list tasks (filter by project/status)
   POST /api/tasks                     submit a task
   GET  /api/tasks/{id}                one task
+  DELETE /api/tasks                   bulk-clear finished tasks (filterable)
   POST /api/tasks/{id}/approve        human approval gate: approve
   POST /api/tasks/{id}/reject         human approval gate: reject
   GET  /api/tasks/{id}/outputs        published artifacts (greenfield)
   GET  /api/tasks/{id}/outputs/raw    read one output file
+  GET  /api/tasks/{id}/chat           chat history: ask the leader about this task
+  POST /api/tasks/{id}/chat           ask a question (read-only — never alters the task)
   GET  /api/memory/{project}          per-project memory spine
   GET  /api/traces                    recent trace/log lines
   GET  /api/engine                    engine status
@@ -22,10 +25,12 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect, UploadFile, File
 from pydantic import BaseModel, Field
 
-from . import config_writer, services
+from loopeng.providers import ASSISTANT_LEADER_ALIAS
+
+from . import ceo, config_writer, services, shell
 from .events import bus
 
 router = APIRouter(prefix="/api")
@@ -39,6 +44,15 @@ class SubmitBody(BaseModel):
 
 class RejectBody(BaseModel):
     reason: str = ""
+
+
+class TaskPatchBody(BaseModel):
+    description: str | None = None
+    verify: list[str] | None = None
+
+
+class ChatBody(BaseModel):
+    message: str = Field(min_length=1)
 
 
 class MemoryBody(BaseModel):
@@ -103,6 +117,18 @@ def task(task_id: str):
     return t
 
 
+@router.patch("/tasks/{task_id}")
+def patch_task(task_id: str, body: TaskPatchBody):
+    """Edit a task's brief / verify commands (how the user informs the leader)."""
+    try:
+        return services.update_task_description(
+            task_id, body.description, body.verify)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
 @router.get("/tasks/{task_id}/outputs")
 def outputs(task_id: str):
     o = services.task_outputs(task_id)
@@ -120,6 +146,47 @@ def output_raw(task_id: str, path: str):
     if content is None:
         raise HTTPException(404, "file not found")
     return {"task_id": task_id, "path": path, "content": content}
+
+
+@router.get("/tasks/{task_id}/summary")
+def task_summary(task_id: str):
+    s = services.task_summary(task_id)
+    if s is None:
+        raise HTTPException(404, f"no summary for {task_id}")
+    return s
+
+
+@router.get("/tasks/{task_id}/attachments")
+def list_attachments(task_id: str):
+    return {"task_id": task_id, "files": services.task_attachments(task_id)}
+
+
+@router.post("/tasks/{task_id}/attachments")
+async def upload_attachment(task_id: str, file: UploadFile = File(...)):
+    data = await file.read()
+    return services.add_attachment(task_id, file.filename or "file", data)
+
+
+@router.get("/tasks/{task_id}/chat")
+def task_chat_get(task_id: str):
+    try:
+        return services.task_chat_history(task_id)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@router.post("/tasks/{task_id}/chat")
+async def task_chat_post(task_id: str, body: ChatBody):
+    try:
+        return await services.ask_leader(task_id, body.message)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        # the leader model call itself failed (e.g. no gateway reachable) —
+        # a clean 502 beats a raw 500 for something this user-facing.
+        raise HTTPException(502, f"couldn't reach the model: {exc}")
 
 
 @router.get("/memory/{project}")
@@ -161,6 +228,64 @@ def approve(task_id: str):
         raise HTTPException(409, str(exc))
 
 
+@router.get("/tasks/{task_id}/approval-brief")
+def approval_brief(task_id: str):
+    """Full "what am I approving" summary (item 1)."""
+    brief = services.approval_brief(task_id)
+    if brief is None:
+        raise HTTPException(404, f"no task {task_id}")
+    return brief
+
+
+class ReworkBody(BaseModel):
+    # Deliberately NO max_length: the user asked for an unlimited comment box.
+    comments: str = Field(min_length=1)
+
+
+@router.post("/tasks/{task_id}/rework")
+def rework(task_id: str, body: ReworkBody):
+    """Send the task back to the leader with feedback (item 1)."""
+    try:
+        return services.rework_task(task_id, body.comments)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+
+class AnswerBody(BaseModel):
+    answer: str = Field(min_length=1)
+
+
+@router.post("/tasks/{task_id}/answer")
+def answer(task_id: str, body: AnswerBody):
+    """Answer the leader's question and resume the task (item 5)."""
+    try:
+        return services.answer_task(task_id, body.answer)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@router.get("/tasks/{task_id}/live")
+def task_live(task_id: str):
+    """Live pipeline state, agent thinking, commands and mind map (item 3)."""
+    data = services.task_live(task_id)
+    if data is None:
+        raise HTTPException(404, f"no task {task_id}")
+    return data
+
+
+@router.get("/tasks/{task_id}/preview")
+def task_preview(task_id: str):
+    """Whether/how the published output can be previewed (item 2)."""
+    info = services.preview_info(task_id)
+    if info is None:
+        raise HTTPException(404, f"no task {task_id}")
+    return info
+
+
 @router.post("/tasks/{task_id}/reject")
 def reject(task_id: str, body: RejectBody):
     try:
@@ -179,6 +304,14 @@ def delete_task(task_id: str):
         raise HTTPException(404, str(exc))
     except ValueError as exc:
         raise HTTPException(409, str(exc))
+
+
+@router.delete("/tasks")
+def clear_tasks(project: str | None = None, status: str | None = None):
+    """Bulk-delete finished tasks, optionally scoped to the given project
+    and/or status (matches whatever filter is active in the Tasks view).
+    In-flight tasks are never touched, same as the single-task delete."""
+    return services.clear_tasks(project, status)
 
 
 @router.post("/tasks/{task_id}/rerun", status_code=201)
@@ -232,6 +365,205 @@ def delete_project(project_id: str):
         raise HTTPException(404, str(exc))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+
+
+# ---- providers + assistant + memory + graph ------------------------------
+
+@router.get("/providers")
+def providers():
+    """Full multi-vendor provider registry (secret-safe: no keys returned)."""
+    return services.list_providers()
+
+
+@router.put("/providers/{provider_id}/key")
+def provider_key(provider_id: str, body: ProviderKeyBody):
+    """Set a provider's API key: persisted to .env.local and made live in the
+    process env immediately. Never echoes the key — only a masked confirmation.
+    (Behind _AuthMiddleware like every /api/* route.)"""
+    try:
+        return services.set_provider_key(provider_id, body.key)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.get("/assistant/models")
+def assistant_models():
+    """Assistant leader + worker presets for the chat/model pickers."""
+    return services.assistant_models()
+
+
+@router.get("/assistant/history")
+def assistant_history():
+    return services.assistant_history()
+
+
+@router.delete("/assistant/history")
+def assistant_clear():
+    return services.assistant_clear()
+
+
+class AssistantChatBody(BaseModel):
+    message: str = Field(min_length=1)
+    model: str = ASSISTANT_LEADER_ALIAS
+
+
+@router.post("/assistant/chat")
+async def assistant_chat_post(body: AssistantChatBody):
+    try:
+        return await services.assistant_chat(body.message, body.model)
+    except ValueError as exc:
+        raise HTTPException(502, str(exc))
+
+
+@router.post("/assistant/upload")
+async def assistant_upload_post(file: UploadFile):
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "empty upload")
+    try:
+        return await services.assistant_upload(file.filename or "upload.bin", data)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(502, f"ingestion failed: {exc}")
+
+
+@router.get("/memory-backend")
+def memory_status():
+    return services.memory_status()
+
+
+@router.get("/graph")
+def graph():
+    """Knowledge/agent graph for the graphify view (nodes + edges)."""
+    return services.memory_graph()
+
+
+# ---- knowledge graph / platform "brain" (item 9) --------------------------
+
+@router.get("/knowledge")
+def knowledge():
+    """Whole-platform typed graph: projects, tasks, deps, agents, memory."""
+    return services.knowledge_graph()
+
+
+@router.get("/knowledge/stats")
+def knowledge_stats():
+    return services.knowledge_stats()
+
+
+@router.get("/knowledge/search")
+def knowledge_search(q: str, limit: int = 30):
+    return services.knowledge_search(q, limit)
+
+
+@router.get("/knowledge/node/{node_id:path}")
+def knowledge_node(node_id: str, depth: int = 1):
+    """Bidirectional neighbourhood of one node (Obsidian-style backlinks)."""
+    return services.knowledge_neighborhood(node_id, depth)
+
+
+# ---- controlled shell access (item 7) -------------------------------------
+
+@router.get("/shell/status")
+def shell_status():
+    """Whether shell access is on, and exactly what is allowlisted."""
+    return shell.status()
+
+
+@router.get("/shell/pending")
+def shell_pending():
+    """Commands waiting for the user's explicit per-command approval."""
+    return shell.pending()
+
+
+@router.get("/shell/audit")
+def shell_audit(limit: int = 100):
+    return shell.read_audit(limit)
+
+
+class ShellRunBody(BaseModel):
+    command: str = Field(min_length=1, max_length=500)
+    cwd: str = ""
+
+
+@router.post("/shell/run")
+def shell_run(body: ShellRunBody):
+    """Run an allowlisted command, or queue it for approval."""
+    return shell.run(body.command, body.cwd)
+
+
+@router.post("/shell/approve/{request_id}")
+def shell_approve(request_id: str):
+    """USER-ONLY: approve and execute a queued command."""
+    try:
+        return shell.approve_and_run(request_id)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@router.post("/shell/deny/{request_id}")
+def shell_deny(request_id: str):
+    try:
+        return shell.deny(request_id)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc))
+
+
+# ---- CEO agent (orchestrator with real tool-calling) ----------------------
+
+class CeoChatBody(BaseModel):
+    message: str = Field(min_length=1)
+    model: str = ASSISTANT_LEADER_ALIAS
+    # Per-request human-in-the-loop gate for irreversible operations. Defaults
+    # to False even when LOOP_CEO_ALLOW_WRITES is on.
+    confirm_destructive: bool = False
+
+
+class ProviderKeyBody(BaseModel):
+    key: str = Field(min_length=1)
+
+
+@router.get("/ceo/status")
+def ceo_status():
+    """Capability + safety posture of the CEO agent (for the UI banner)."""
+    return ceo.status()
+
+
+@router.get("/ceo/tools")
+def ceo_tools():
+    """Inventory of what the CEO agent can do, by safety tier."""
+    return ceo.tool_inventory()
+
+
+@router.get("/ceo/history")
+def ceo_history():
+    return ceo.load_history()
+
+
+@router.delete("/ceo/history")
+def ceo_history_clear():
+    return ceo.clear_history()
+
+
+@router.get("/ceo/audit")
+def ceo_audit(limit: int = 100):
+    """Append-only log of every tool call the CEO agent executed."""
+    return ceo.read_audit(limit)
+
+
+@router.post("/ceo/chat")
+async def ceo_chat(request: Request, body: CeoChatBody):
+    try:
+        return await ceo.chat(body.message, model=body.model,
+                              confirm_destructive=body.confirm_destructive,
+                              engine_status=_engine(request).status())
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc))
 
 
 # ---- engine control -------------------------------------------------------
