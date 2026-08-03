@@ -13,6 +13,29 @@ from ..gateway.base import extract_json
 from ..models import Plan, Review, Subtask
 from ..observability import trace
 
+RESEARCH_FIRST = """
+RESEARCH FIRST — write the least code possible.
+Before specifying any new code, search the existing codebase and the installed
+libraries for something that already does the job. Reuse what exists. State
+plainly what you found and reused. Only write what is genuinely missing, and
+make the smallest change that works. Do not duplicate an existing helper, do
+not rewrite a file for a one-line fix, and do not add a new dependency for
+something the project already has."""
+
+REQUIREMENTS_SYSTEM = """You are the leader of an autonomous coding team. Before
+any work starts you must decide whether the user's request is specific enough
+to build from WITHOUT guessing.
+
+Ask ONLY about things that would change what you build and that you cannot
+reasonably decide yourself. Do not ask about style preferences, naming, or
+anything a sensible default covers. Most well-described tasks need NO
+questions — prefer proceeding.
+
+Respond with ONLY a JSON object:
+{"ready": true, "questions": []}
+or
+{"ready": false, "questions": ["specific question 1", "specific question 2"]}"""
+
 PLAN_SYSTEM = """You are the orchestrator of an autonomous coding loop.
 Workers are code-generation agents that each receive one subtask and emit
 complete files; they cannot run commands or talk to each other, and they all
@@ -25,6 +48,7 @@ Decompose the task into 1-{max_workers} subtasks. Rules:
   create, their responsibilities, and how they interface with other subtasks'
   files (imports, function signatures, endpoints).
 - The combined result must be a complete, runnable deliverable on Linux.
+""" + RESEARCH_FIRST + """
 
 Respond with ONLY a JSON object:
 {{"subtasks": [{{"id": "s1", "title": "...", "instructions": "..."}}],
@@ -45,6 +69,38 @@ class Leader:
         self._model = model
         self._max_workers = max_workers
         self._max_tokens = max_tokens
+
+    async def check_requirements(self, description: str, memory: str = "",
+                                 attachments: str = "") -> tuple[bool, list[str]]:
+        """Pre-flight: is this brief complete enough to build without guessing?
+
+        Returns (ready, questions). Fails OPEN — if the model errors or returns
+        unparseable JSON we proceed rather than blocking the user behind a
+        broken gate. A pre-flight check that jams the queue when the model
+        hiccups would be worse than one that occasionally lets a vague brief
+        through (the leader can still park the task later via needs_input).
+        """
+        user = f"The user's request:\n{description}"
+        if attachments.strip():
+            user += f"\n\nAttached reference material:\n{attachments[:4000]}"
+        if memory.strip():
+            user += (f"\n\nProject memory (what already exists — do NOT ask "
+                     f"about things answered here):\n{memory[:4000]}")
+        try:
+            reply = await self._gw.complete(
+                self._model, REQUIREMENTS_SYSTEM, user,
+                max_tokens=1000, temperature=0.1)
+            data = extract_json(reply)
+        except Exception as exc:  # noqa: BLE001
+            trace("leader.requirements.error", error=f"{type(exc).__name__}: {exc}")
+            return True, []
+        ready = bool(data.get("ready", True))
+        questions = [str(q).strip() for q in (data.get("questions") or [])
+                     if str(q).strip()][:5]
+        if not questions:
+            ready = True          # "not ready" with no question is unactionable
+        trace("leader.requirements", ready=ready, questions=len(questions))
+        return ready, questions
 
     async def plan(self, description: str, memory: str = "",
                    codebase: str = "") -> Plan:

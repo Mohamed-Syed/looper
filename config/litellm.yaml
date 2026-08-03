@@ -1,33 +1,76 @@
 # =============================================================================
-# MODEL REGISTRY — the single source of truth for every AI model (requirement 2).
+# MODEL REGISTRY — the single source of truth for every AI model.
 #
 # This is the LiteLLM proxy configuration. The orchestrator NEVER names a
 # provider in code; it calls the gateway with a `model_name` alias from this
-# file. To add a model (including any future one), add an entry here and reload
-# the gateway — no application code changes, no redeploy.
-#
-# Each project's leader/worker is chosen by referencing one of these aliases in
-# config/projects/*.yaml.
+# file. To add a model (including any future one), add an entry here and
+# reload the gateway — no application code changes, no redeploy.
 #
 # Secrets are referenced as os.environ/NAME and never stored in this file.
+#
+# Provider coverage (see loopeng/providers.py for the full list + base URLs):
+#   OpenRouter · OpenAI · Claude/Anthropic · Google Gemini · DeepSeek ·
+#   Moonshot(Kimi) · Zhipu(GLM) · Qwen(DashScope) · HuggingFace · Baichuan ·
+#   MiniMax · StepFun · Ollama(local, optional)
 # =============================================================================
 
 model_list:
-  # ---- PAID API leaders (optional; only billed when selected) --------------
+  # ---- ASSISTANT LEADER (platform manager) — GPT-OSS-120b via OpenRouter ----
+  # OpenAI's open-weight gpt-oss-120b is NOT an OpenAI API endpoint; it is
+  # served through OpenRouter (and self-hosted vLLM/Ollama). One OpenRouter
+  # key reaches it plus Claude, Qwen, DeepSeek, Llama, Mistral, etc.
+  - model_name: assistant-leader
+    litellm_params:
+      model: openrouter/openai/gpt-oss-120b
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  # ---- DEFAULT CODER WORKER (balanced, cheap, OpenRouter) ------------------
+  - model_name: coder-worker
+    litellm_params:
+      model: openrouter/qwen/qwen3-coder
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  # ---- hy3 WORKER (free coder on OpenRouter — $0) --------------------------
+  # User requirement: all project workers must use a FREE model on OpenRouter.
+  # tencent/hy3:free ended its free promo, so "hy3-worker" now maps to the
+  # best currently-free OpenRouter coder (Cohere North Mini Code). The alias
+  # stays pinned to a $0 worker for every project. Swap the line below to any
+  # other ':free' coder (e.g. openai/gpt-oss-20b:free) if you prefer.
+  - model_name: hy3-worker
+    litellm_params:
+      model: openrouter/cohere/north-mini-code:free
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  # ---- PAID/CLOUD leaders (selectable per project) -------------------------
   - model_name: claude-leader
     litellm_params:
-      model: anthropic/claude-opus-4-8
+      model: anthropic/claude-opus-4
       api_key: os.environ/ANTHROPIC_API_KEY
 
   - model_name: gpt-leader
     litellm_params:
-      model: openai/gpt-4o                 # edit to your preferred OpenAI model
+      model: openai/gpt-4o
       api_key: os.environ/OPENAI_API_KEY
 
   - model_name: gemini-leader
     litellm_params:
-      model: gemini/gemini-1.5-pro          # edit to your preferred Gemini model
+      model: gemini/gemini-2.0-pro
       api_key: os.environ/GEMINI_API_KEY
+
+  - model_name: deepseek-leader
+    litellm_params:
+      model: deepseek/deepseek-chat
+      api_key: os.environ/DEEPSEEK_API_KEY
+
+  - model_name: moonshot-leader
+    litellm_params:
+      model: moonshot/kimi-k2
+      api_key: os.environ/MOONSHOT_API_KEY
+
+  - model_name: zhipu-leader
+    litellm_params:
+      model: zhipu/glm-4-plus
+      api_key: os.environ/ZHIPU_API_KEY
 
   # ---- FREE hosted tiers (no hardware, $0 — great for dev) -----------------
   - model_name: groq-free-leader
@@ -37,10 +80,11 @@ model_list:
 
   - model_name: gemini-free-leader
     litellm_params:
-      model: gemini/gemini-1.5-flash        # generous free tier
+      model: gemini/gemini-1.5-flash
       api_key: os.environ/GEMINI_API_KEY
 
-  # ---- FREE local models via Ollama (offline, CPU on the laptop) -----------
+  # ---- LOCAL models via Ollama (OPTIONAL — disabled by default) ------------
+  # Uncomment/enable only if you run Ollama locally. Not required.
   - model_name: qwen-coder-local
     litellm_params:
       model: ollama/qwen2.5-coder:7b
@@ -51,16 +95,21 @@ model_list:
       model: ollama/llama3.1:8b
       api_base: os.environ/OLLAMA_BASE_URL
 
-# ---- Fallback ordering: paid -> free hosted -> local ----------------------
-# If a model errors or hits a free-tier rate limit, the gateway automatically
-# retries the next model in its list, so the pipeline is never fully blocked.
+# ---- Fallback ordering: assistant -> cloud -> free hosted ----------------
+# If a model errors or hits a rate limit, the gateway retries the next model
+# in the list so the pipeline is never fully blocked.
 router_settings:
   fallbacks:
-    - claude-leader: [groq-free-leader, gemini-free-leader, qwen-coder-local]
-    - gpt-leader: [groq-free-leader, gemini-free-leader, qwen-coder-local]
-    - gemini-leader: [gemini-free-leader, groq-free-leader, qwen-coder-local]
-    - groq-free-leader: [gemini-free-leader, qwen-coder-local]
-    - gemini-free-leader: [groq-free-leader, qwen-coder-local]
+    - assistant-leader: [claude-leader, gpt-leader, gemini-leader, groq-free-leader]
+    - coder-worker: [hy3-worker, claude-leader, gpt-leader, gemini-free-leader]
+    - claude-leader: [gpt-leader, gemini-leader, groq-free-leader]
+    - gpt-leader: [claude-leader, gemini-leader, groq-free-leader]
+    - gemini-leader: [gemini-free-leader, gpt-leader, claude-leader]
+    - deepseek-leader: [claude-leader, gpt-leader]
+    - moonshot-leader: [claude-leader, gpt-leader]
+    - zhipu-leader: [claude-leader, gpt-leader]
+    - groq-free-leader: [gemini-free-leader]
+    - gemini-free-leader: [groq-free-leader]
 
 litellm_settings:
   drop_params: true          # silently drop provider-unsupported params

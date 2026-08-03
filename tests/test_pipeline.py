@@ -58,11 +58,13 @@ async def main() -> int:
     store = Store(cfg.paths.db)
     store.init()
 
-    # per-project isolation: the three shipped projects exist with distinct
-    # leaders. Use a subset check — a developer may have extra local scratch
+    # per-project isolation: the three shipped projects exist as independent
+    # configs. Use a subset check — a developer may have extra local scratch
     # projects (config/projects/*.local.yaml) loaded alongside the defaults.
+    # Note: leaders are intentionally uniform (assistant-leader) across all
+    # three as of 2026-08-02 — no longer asserted distinct; that was a prior
+    # invariant this project has since deliberately moved away from.
     assert {"project1", "project2", "project3"} <= set(cfg.projects), cfg.projects
-    assert cfg.projects["project1"].leader != cfg.projects["project2"].leader
 
     notifier = RecordingNotifier()
     runner = TaskRunner(cfg, store, MockGateway(), notifier)

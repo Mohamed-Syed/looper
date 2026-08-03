@@ -19,8 +19,32 @@ from typing import Any
 # `checkout` occurs only for repo-backed projects (clone + task branch).
 # TERMINAL states end the loop for a task. PAUSED states wait on the user and
 # must survive daemon restarts without being requeued.
+#
+# `needs_input` is a PAUSED (not terminal) state: per the no-dead-end rule, a
+# leader that is stuck, missing requirements, or has a question parks the task
+# here and notifies the user instead of failing. The user answers in the leader
+# chat and the task resumes from where it left off.
 TERMINAL_STATES = {"published", "failed", "blocked"}
-PAUSED_STATES = {"awaiting_approval", "approved"}
+PAUSED_STATES = {"awaiting_approval", "approved", "needs_input"}
+
+# Ordered pipeline stages, for the live task view's flow diagram. Each entry is
+# (stage, which agent owns it, human label).
+PIPELINE_STAGES: list[tuple[str, str, str]] = [
+    ("pending", "queue", "Queued"),
+    ("checkout", "repo", "Checkout"),
+    ("planning", "leader", "Leader planning"),
+    ("working", "worker", "Workers building"),
+    ("verifying", "verify", "Verification gates"),
+    ("securing", "security", "Security review"),
+    ("reviewing", "leader", "Leader review"),
+    ("awaiting_approval", "human", "Awaiting your approval"),
+    ("approved", "human", "Approved"),
+    ("publishing", "repo", "Publishing"),
+    ("published", "done", "Published"),
+]
+
+STAGE_AGENT = {s: a for s, a, _l in PIPELINE_STAGES}
+STAGE_LABEL = {s: l for s, _a, l in PIPELINE_STAGES}
 
 
 class Milestone(str, Enum):
@@ -38,16 +62,32 @@ class Task:
     description: str
     project_id: str
     verify_commands: list[str] = field(default_factory=list)
-    id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+    # Sequential, human-quotable id in the form `#1000XXXX`. Allocated by the
+    # store (Store.add) from a monotonic counter so ids read like ticket
+    # numbers instead of uuid hex. The placeholder below is only used for
+    # in-memory Tasks that are never persisted; anything that reaches SQLite
+    # gets a real sequential id.
+    id: str = field(default_factory=lambda: f"#TMP{uuid.uuid4().hex[:6]}")
     status: str = "pending"
     attempts: int = 0
     result: str = ""
+    activity: str = ""        # live "what the agent is doing right now" line
+    stage: str = ""           # current pipeline stage (live view)
+    agent: str = ""           # which agent owns the current stage
+    thinking: str = ""        # latest model reasoning excerpt (live view)
+    question: str = ""        # leader's question when status == needs_input
     created_at: float = 0.0
     updated_at: float = 0.0
+
+    @property
+    def display_id(self) -> str:
+        """`#1000XXXX` for humans. The stored id stays URL-safe (digits)."""
+        return f"#{self.id}" if self.id.isdigit() else self.id
 
     @staticmethod
     def from_row(row: Any) -> "Task":
         keys = row.keys() if hasattr(row, "keys") else []
+        has = lambda k: (k in keys) or (k in row)
         return Task(
             id=row["id"],
             description=row["description"],
@@ -55,9 +95,14 @@ class Task:
             verify_commands=json.loads(row["verify_commands"]),
             status=row["status"],
             attempts=row["attempts"],
-            result=row["result"],
-            created_at=row["created_at"] if "created_at" in keys else 0.0,
-            updated_at=row["updated_at"] if "updated_at" in keys else 0.0,
+            result=row["result"] if has("result") else "",
+            activity=row["activity"] if has("activity") else "",
+            stage=row["stage"] if has("stage") else "",
+            agent=row["agent"] if has("agent") else "",
+            thinking=row["thinking"] if has("thinking") else "",
+            question=row["question"] if has("question") else "",
+            created_at=row["created_at"] if has("created_at") else 0.0,
+            updated_at=row["updated_at"] if has("updated_at") else 0.0,
         )
 
 

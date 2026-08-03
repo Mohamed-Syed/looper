@@ -54,3 +54,16 @@ htmlcov/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ---------------------------------------------------------------------------
+# LOCAL AUDIT / SCRATCH — security-audit working copies, local clones, temp scans.
+# Never commit (can contain repo mirrors, scan output, PII).
+# ---------------------------------------------------------------------------
+looper_audit/
+audit*/
+*.audit
+
+# ---------------------------------------------------------------------------
+# LOCAL DEV LAUNCH CONFIGS — agent/editor local launch setups, not product.
+# ---------------------------------------------------------------------------
+.claude/

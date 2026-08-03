@@ -18,7 +18,9 @@ loop:
   command_timeout_s: 600
 
 security:
-  reviewer_model: ${SECURITY_REVIEWER_MODEL:-qwen-coder-local}
+  # Default reviewer is the assistant leader (GPT-OSS-120b) when a cloud key is
+  # present; falls back to the coder worker, then (optionally) a local model.
+  reviewer_model: ${SECURITY_REVIEWER_MODEL:-assistant-leader}
   block_severity: high    # findings at/above this block publishing
 
 notify:

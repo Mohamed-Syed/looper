@@ -23,7 +23,13 @@ Rules:
   no placeholders, no "rest unchanged".
 - No prose outside file blocks except a one-line summary at the end.
 - Clean, working code: correct imports, no TODOs, no dead code.
-- Never include secrets, credentials or telemetry."""
+- Never include secrets, credentials or telemetry.
+- RESEARCH FIRST — write the least code possible. If the existing codebase is
+  provided, reuse what is already there: call existing helpers instead of
+  re-implementing them, follow the conventions already in the files, and make
+  the smallest change that satisfies the subtask. Do not rewrite a whole file
+  for a small change, and do not add a dependency for something the project
+  already has."""
 
 
 class Worker:
