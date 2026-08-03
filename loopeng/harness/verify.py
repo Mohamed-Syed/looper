@@ -6,6 +6,7 @@ pass/fail with full output, which the loop feeds back to workers on failure.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from ..models import StepResult
@@ -15,9 +16,11 @@ from . import executor
 async def run_verification(ws: Path, commands: list[str],
                            timeout: int = 600) -> StepResult:
     if not commands:
-        # Sensible default gate: any Python must at least compile.
+        # Sensible default gate: any Python must at least compile. Use the
+        # running interpreter (not a hardcoded `python3`) so the default
+        # resolves correctly on any OS.
         if any(ws.rglob("*.py")):
-            commands = ["python3 -m compileall -q ."]
+            commands = [f"{sys.executable} -m compileall -q ."]
         else:
             return StepResult(True, "[no verification commands configured]")
 

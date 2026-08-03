@@ -1,13 +1,11 @@
-# Project 3 — independent leader; fully local/offline example (no internet).
+# Project 3 — independent leader; local/offline leader example.
 id: project3
 name: "Project 3"
-leader: llama-local
-worker: qwen-coder-local
+leader: assistant-leader       # openrouter/openai/gpt-oss-120b — uniform across projects 1/2/3, by design
+worker: hy3-worker
 worker_concurrency: 2
 effort: high
 verify:
-  - "python3 -m compileall -q ."
-
-# To add Project 4..N: copy this file, change `id`/`name`, pick a leader.
-# No architectural limit on the number of projects (requirement 8).
-require_approval: true   # human confirmation before publish
+  - "python -m compileall -q ."
+require_approval: true
+approval_mode: required

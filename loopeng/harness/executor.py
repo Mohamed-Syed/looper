@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -39,14 +40,34 @@ def _clean_env() -> dict[str, str]:
 
 async def run(command: str, workspace: Path,
               timeout: int = _DEFAULT_TIMEOUT) -> StepResult:
-    proc = await asyncio.create_subprocess_shell(
-        command,
-        cwd=str(workspace),
-        env=_clean_env(),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-        stdin=asyncio.subprocess.DEVNULL,
-    )
+    env = _clean_env()
+    try:
+        proc = await asyncio.create_subprocess_shell(
+            command,
+            cwd=str(workspace),
+            env=env,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            stdin=asyncio.subprocess.DEVNULL,
+        )
+    except NotImplementedError:
+        # Windows SelectorEventLoop (e.g. uvicorn --reload) does not support
+        # subprocesses on the event loop, so create_subprocess_shell raises a
+        # bare NotImplementedError. Fall back to a thread-pooled
+        # subprocess.run — same behavior, no event-loop dependency.
+        try:
+            cp = await asyncio.to_thread(
+                subprocess.run, command, shell=True, cwd=str(workspace),
+                env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return StepResult(False, f"$ {command}\n[timed out after {timeout}s]")
+        text = cp.stdout.decode("utf-8", errors="replace") if cp.stdout else ""
+        if len(text) > _MAX_OUTPUT:
+            text = text[:_MAX_OUTPUT] + "\n[output truncated]"
+        return StepResult(cp.returncode == 0,
+                          f"$ {command}\n[exit {cp.returncode}]\n{text}")
+
     try:
         raw, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except asyncio.TimeoutError:
