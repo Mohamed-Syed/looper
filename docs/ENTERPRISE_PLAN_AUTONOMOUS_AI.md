@@ -2481,3 +2481,62 @@ Pending / not done this session:
 - No credentials committed.
 
 Rover done.
+
+---
+
+## Claude — 2026-08-03 (vis.js graph redesign)
+
+The fourth-sitting mind map / knowledge graph (hand-rolled SVG radial layout,
+rounded-rect nodes, 25-iteration repulsion) still read as cramped and static.
+At the user's request, and referencing two open-source projects the user named —
+**Graphify** (`github.com/Graphify-Labs/graphify`, which renders its knowledge
+graph with vis-network physics) and **obsidian-second-brain**
+(`github.com/eugeniughelbur/obsidian-second-brain`, the Obsidian graph-view feel)
+— both graphs were rebuilt on **vis.js (vis-network 9.1.6)**:
+
+- Vendored `webapp/static/vis-network.min.js` (~700 KB, dual MIT/Apache-2.0),
+  loaded globally in `index.html` before `app.js`. No CDN — fully offline/CSP-safe.
+- **Task mind map** (`renderMindMap` + `_initMindMap`): vis.js `forceAtlas2Based`
+  physics network. Per-type node colours + emoji (🧠 leader, 🔧 worker, 📄 artifact,
+  🎯 task, 📁 project), active node glows white, layout self-arranges then freezes
+  on `stabilizationIterationsDone`. Rendered into the task modal; re-initialised on
+  the 2 s live-refresh tick.
+- **Knowledge graph** (`renderKgGraph`): Graphify-style — `dot` nodes sized by
+  connection degree (hubs bigger), rich hover tooltips, click a node to fetch and
+  zoom into its 2-hop neighbourhood, dark-themed to match the console.
+- `styles.css`: dark graph canvas + `div.vis-tooltip` override for the dark theme;
+  removed the dead `.kg-canvas svg` rule.
+- `node --check webapp/static/app.js` green; server healthy on :8080.
+
+This replaced the entire hand-rolled SVG helper block (`svgDefs`/`svgEdge`/
+`svgNode` and the radial `renderMindMap`/`renderKgGraph`). Committed as part of
+`2929443 feat(console): … vis.js graph`.
+
+---
+
+## Rover — 2026-08-03 (v2.0.0 private backup + release)
+
+The user asked for everything to be preserved on GitHub as a **private off-site
+backup** ("if my laptop crashes, at least I have all the info") — not a public
+release. Rover executed the push:
+
+- **Repo set private first**, before pushing any internal planning docs.
+- Uncommitted work committed in logically-grouped commits on top of the two
+  earlier local commits, then pushed to the private remote. Final history:
+  `ba05d96` (CEO agent) → `4ff43e2` (provider registry + memory backbone +
+  knowledge graph) → `2929443` (live views, approval brief + rework, chat,
+  controlled shell, monitor, vis.js graph) → `10c3c01` (Windows verify fix +
+  harness) → `6136495` (impl log + README) → `643ca3f` (CHANGELOG for v2.0.0).
+- **Tagged `v2.0.0`** and pushed the tag.
+- `.claude/` (local dev launch config) added to `.gitignore` and kept untracked;
+  verified via `git check-ignore -v` and `git ls-files` (nothing under `.claude/`
+  tracked). This rule rides in `4ff43e2`.
+- Secret hygiene held: no `.env`/`.env.local`/`*.key`/DB files tracked;
+  `data/` stayed git-ignored.
+- `main` is now in sync with `origin/main`; working tree clean.
+
+**Status:** Looper **v2.0.0** is fully backed up on the private GitHub remote.
+The whole console + CEO + knowledge-graph platform survives a laptop loss via a
+plain `git clone`.
+
+Rover done.
