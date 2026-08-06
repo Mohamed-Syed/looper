@@ -1,8 +1,9 @@
-# Project 2 — independent leader; here a free hosted model leads (zero cost).
+# Project 2 — its own workflow and its own leader model (independent of others).
+# Product decision 2026-08-06: leader = DeepSeek V4 Pro, worker = V4 Flash.
 id: project2
 name: "Project 2"
-leader: assistant-leader       # openrouter/openai/gpt-oss-120b — uniform across projects 1/2/3, by design
-worker: hy3-worker
+leader: deepseek-v4-pro
+worker: deepseek-v4-flash
 worker_concurrency: 3
 effort: high
 verify:

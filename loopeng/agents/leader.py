@@ -103,8 +103,11 @@ class Leader:
         return ready, questions
 
     async def plan(self, description: str, memory: str = "",
-                   codebase: str = "") -> Plan:
+                   codebase: str = "",
+                   loop_directive: str = "") -> Plan:
         system = PLAN_SYSTEM.format(max_workers=self._max_workers)
+        if loop_directive.strip():
+            system += f"\n\nLOOP STRATEGY DIRECTIVE:\n{loop_directive.strip()}"
         if codebase.strip():
             system += (
                 "\n\nIMPORTANT: this task modifies an EXISTING repository, not a "

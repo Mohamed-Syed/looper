@@ -114,6 +114,46 @@ def _pending_plan_path(cfg: Config, task_id: str) -> Path:
     return cfg.paths.home / "plan_pending" / f"{task_id}.json"
 
 
+# Execution-loop strategy directives (item 11). Each non-legacy loop steers the
+# leader's planning + the reviewer's scrutiny so the *orchestration* differs,
+# while the safety contract (verify gates + human approval) is preserved for
+# every loop — a strategy never relaxes a gate. The legacy `linear` loop passes
+# no directive (the unchanged default).
+_LOOP_DIRECTIVES: dict[str, str] = {
+    "plan_review": (
+        "You are using the PLAN-THEN-REVIEW strategy. Produce the subtask plan, "
+        "then IMMEDIATELY critique your own plan for hidden assumptions, missing "
+        "edge cases, and wasted work. Include a 'notes' section called "
+        "'SELF-REVIEW' listing the risks you caught and how each subtask avoids "
+        "them, so design errors are caught BEFORE any code is built."
+    ),
+    "swarm": (
+        "You are using the SWARM (parallel workers) strategy. Decompose the "
+        "task into the maximum number of genuinely INDEPENDENT subtasks — they "
+        "will run concurrently and be integrated at the end. Keep cross-subtask "
+        "dependencies out of the plan; any shared concern belongs in the "
+        "'notes' so each worker can build in isolation."
+    ),
+    "supervisor": (
+        "You are using the SUPERVISOR strategy. Lay out the subtasks as "
+        "incremental milestones, each designed to be verified independently. "
+        "In 'notes', specify the acceptance criterion per milestone so the "
+        "verifier can grade each step and loop targeted feedback into the next."
+    ),
+    "progressive": (
+        "You are using the PROGRESSIVE-REFINEMENT strategy. Order the subtasks "
+        "from a minimal working skeleton first toward full features, so each "
+        "succeeding step extends a verified base. In 'notes', name the minimal "
+        "first milestone explicitly."
+    ),
+}
+
+
+def _loop_directive(loop_id: str) -> str:
+    """Return the strategy directive for a loop id (empty = legacy linear)."""
+    return _LOOP_DIRECTIVES.get(loop_id, "")
+
+
 def _save_pending_plan(cfg: Config, task_id: str, plan: Plan) -> None:
     """Persist the exact Plan the user is being shown at the plan gate.
 
@@ -665,13 +705,19 @@ class TaskRunner:
             # re-plans. If no saved plan exists (first run), plan fresh and
             # persist it for future resumes.
             saved_plan = _load_pending_plan(self._cfg, task.id)
-            if saved_plan is None:
+            loop_directive = _loop_directive(task.loop)
+            if loop_directive:
+                self._activity(
+                    task, f"Leader ({project.leader}): planning ({task.loop})")
+            elif saved_plan is None:
                 self._activity(
                     task, f"Leader ({project.leader}): planning subtasks")
+            if saved_plan is None:
                 plan = await leader.plan(
                     task.description,
                     memory=self._memory(task.project_id).read(),
-                    codebase=(codebase + self._attachment_context(task)))
+                    codebase=(codebase + self._attachment_context(task)),
+                    loop_directive=loop_directive)
                 _save_pending_plan(self._cfg, task.id, plan)
             else:
                 plan = saved_plan

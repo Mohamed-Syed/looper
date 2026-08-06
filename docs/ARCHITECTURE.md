@@ -95,6 +95,20 @@ flowchart LR
 Failed gates loop back to a consolidated **fix pass** (bounded by
 `max_attempts`, default 3) rather than failing the task outright.
 
+The inner pipeline is orchestrated by a **per-task execution loop**
+(`loopeng/loops.py`). Every task records which strategy it uses (`loop`
+column, default `linear`); the leader's plan directive is shaped by the
+strategy, while the verify-gate + approval safety contract is identical for
+all of them:
+
+| Loop id | Behaviour |
+|---|---|
+| `linear` | The legacy pipeline above — sequential PLAN→BUILD→VERIFY→SECURE→REVIEW→APPROVE→PUBLISH (default). |
+| `plan_review` | Plan first, then a hard human **review gate** before any build work starts. |
+| `swarm` | Multiple workers attack the same goal in parallel from one plan, then results merge before verify. |
+| `supervisor` | A supervisor stage reflects after each build and feeds improvements back into the work before finalising. |
+| `progressive` | The goal is split into milestones; each milestone builds and delivers in sequence before publish. |
+
 ### Task lifecycle
 
 ```

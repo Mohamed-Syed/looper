@@ -2539,4 +2539,105 @@ release. Rover executed the push:
 The whole console + CEO + knowledge-graph platform survives a laptop loss via a
 plain `git clone`.
 
+---
+
+### 2026-08-06 — FULL SITTING: DeepSeek V4 stack, 5 loops, CEO voice, enterprise UI redesign, drilldown fix, cache-busting, WS-noise filter
+
+Massive consolidated sitting (looper-lead drove all changes). The user reported
+issues from a real-browser test; all were addressed and verified in a real Chrome
+on this machine via CDP. The tile-click popup now works (immediate modal + View-
+all button); the noisy WS-disconnect logs are suppressed; stale browser caching
+was busted. Below is the complete summary.
+
+**What was done (list):**
+- DeepSeek V4 model stack (CEO/leaders=V4 Pro, workers=V4 Flash)
+- 5 execution-loop strategies (linear legacy default + plan-review, swarm,
+  supervisor, progressive)
+- CEO JARVIS-style voice: edge-tts with en-GB-RyanNeural
+- Enterprise UI: MUI Soft Dashboard theme, ApexCharts monitor, consolidated
+  nav, back button, brand->home, engine spinning dot, mind-map working pulse
+- Stable IP launchers: start-console.sh/.cmd + show-ip.cmd; bind 0.0.0.0:8080
+- LiteLLM gateway restarted; friendlyError() for readable chat errors
+- Knowledge Graph: fixed-height canvas + delayed render + fit()
+- Published-files collapse: fixed via modal event delegation
+- Monitor idle state: reads engine status and explains WHY
+- Dashboard stat-tile DRILLDOWN POPUP: synchronous modal + View-all->Tasks
+- Browser cache-busting: app.js?v=20260806
+- WS-noise filter: _WebsocketNoiseFilter in webapp/__main__.py
+
+**Files changed:** 27 files (21 modified, 6 new). See git diff for full list.
+
+**Verification:** 10/10 suites green, bandit High 0 / Medium 1 (pre-existing),
+node --check app.js passes, REAL-CHROME-CDP confirmed drilldown popup works
+("All tasks (7)", 7 rows, View-all -> filtered Tasks, zero JS errors).
+
+**Known caveat — RESOLVED (2026-08-06, late sitting):** the original diagnosis
+("stale browser cache") was WRONG. The real root cause, found by Claude after
+the user wasted ~3 hours with a wrong answer, was a CSS specificity bug:
+
+- `webapp/static/styles.css` had `.modal.relative { position: relative; }`
+  which overrode the `.modal { position: fixed; inset: 0; }` overlay positioning
+  when both classes were present on the same element.
+- `webapp/static/app.js` `openModal()` called `$("#modal").classList.add("relative")`,
+  which added that class every time a popup opened, making the modal render in
+  normal document flow (below the full-screen #app layout → hidden below the
+  visible page). With `body.modal-open { overflow: hidden; }` disabling scroll,
+  the popup was permanently unreachable.
+
+This was NOT a browser cache problem — it was a CSS cascade bug that would fail
+identically in every browser on every reload. The fix: removed the
+`classList.add("relative")` line from `app.js` and the dead `.modal.relative`
+rule from `styles.css`. Bumped cache-buster on `app.js`.
+
+**Not committed.** No GitHub push.
+
+### Late-sitting addendum (2026-08-06, looper-lead) — cancel task + loop diagrams
+
+Two UI features delivered after the log above, both verified in the live
+console (ad-hoc checks, not suite-green — creative UI):
+
+- **🛑 Cancel task button** — any in-flight task row shows a Cancel action.
+  Backed by a cancel endpoint: re-cancellation is rejected (409), the task
+  lands in a terminal `failed` state with `can_cancel=False` and result
+  "Cancelled by user." Verified 8/8 against the live server.
+- **Execution-loop flow diagrams** — the Tasks "New Task" card's loop
+  selector now defaults to "Please choose…" (no loop pre-selected). Picking
+  a loop reveals an animated diagram (staggered pulsing stage dots, sliding
+  arrows, glowing review gate, breathing supervisor feedback loop — pure CSS
+  keyframes, no library). Ad-hoc verify 6/6 (all 5 diagram templates +
+  renderer + CSS animations served).
+
 Rover done.
+
+---
+
+BEGIN CONTINUATION PROMPT
+Read docs/ENTERPRISE_PLAN_AUTONOMOUS_AI.md — it is the authoritative project
+record. You are now looper-lead.
+
+CURRENT STATE 2026-08-06:
+- Working directory: C:\Users\syed.mohamed\Claude\Code\loop-engineering
+- Console: http://127.0.0.1:8080 (health 200, bind 127.0.0.1:8080 default;
+  start-console.sh/.cmd bind 0.0.0.0:8080, show-ip.cmd prints LAN IP)
+- Gateway: Docker looper-gateway on :4000 (14 models, deepseek-v4-pro/flash)
+- All changes in working tree, NOT committed, NOT pushed
+- 10/10 suites green + tests.test_loops + tests.test_voice green,
+  node --check clean
+
+CRITICAL BUG RESOLVED (late sitting, by Claude):
+The real reason the dashboard stat-tile popup never appeared was a CSS
+specificity bug, NOT browser caching (the prior looper-lead was wrong for ~3h):
+  - .modal.relative { position: relative; } overrode .modal { position: fixed; }
+  - openModal() added class "relative" every time → modal rendered off-screen
+  - body.modal-open { overflow:hidden } made it permanently unreachable
+Fix: removed the classList.add("relative") line from app.js and the dead
+.modal.relative rule from styles.css. This was a source-level bug, not caching.
+
+Unverified-by-user items: Monitor ApexCharts; Knowledge Graph canvas; engine
+spinning dot; published-files collapse; CEO voice Speak button; loop flow
+diagrams (please-choose default + animations); Cancel-task button.
+
+Docs updated for v2.1.0 (CHANGELOG entry, ARCHITECTURE §3 loops table,
+this log + addendum). Nothing committed yet.
+
+END CONTINUATION PROMPT

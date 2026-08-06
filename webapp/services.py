@@ -18,9 +18,10 @@ import yaml
 from loopeng.config import CONFIG_DIR, load
 from loopeng.loop import approve_task as _approve_task_core
 from loopeng.loop import reject_task as _reject_task_core
+from loopeng import loops
 from loopeng.memory import ProjectMemory
 from loopeng.models import (PAUSED_STATES, PIPELINE_STAGES, STAGE_LABEL,
-                            TERMINAL_STATES, Task)
+                            TERMINAL_STATES, Task, _task_can_cancel)
 from loopeng.state import Store
 
 from . import chat as task_chat
@@ -90,6 +91,7 @@ def _task_dict(t: Task) -> dict:
         "agent": t.agent,
         "thinking": t.thinking,
         "question": t.question,
+        "loop": t.loop,
         "stage_label": STAGE_LABEL.get(t.stage or t.status, t.status),
         "progress": progress,
         "created_at": t.created_at,
@@ -105,6 +107,7 @@ def _task_dict(t: Task) -> dict:
         # Rework is offered wherever the task is at rest — a gate, a question,
         # or finished. Never mid-flight.
         "can_rework": t.status in (PAUSED_STATES | TERMINAL_STATES | {"pending"}),
+        "can_cancel": _task_can_cancel(t.status),
     }
 
 
@@ -139,7 +142,8 @@ def counts() -> dict:
 
 
 def submit_task(project: str, description: str,
-                verify: list[str] | None = None) -> dict:
+                verify: list[str] | None = None,
+                loop: str | None = None) -> dict:
     cfg = load()
     if project not in cfg.projects:
         raise KeyError(f"unknown project '{project}'")
@@ -147,7 +151,8 @@ def submit_task(project: str, description: str,
         raise ValueError("description is required")
     store = _store()
     task = Task(description=description.strip(), project_id=project,
-                verify_commands=[v for v in (verify or []) if v.strip()])
+                verify_commands=[v for v in (verify or []) if v.strip()],
+                loop=loops.normalize(loop))
     store.add(task)
     return _task_dict(task)
 
@@ -357,6 +362,25 @@ def delete_task(task_id: str) -> dict:
     # The leader chat lives for the task's lifetime and dies WITH it (item 11).
     task_chat.delete_chat(task_id)
     return {"deleted": task_id}
+
+
+def cancel_task(task_id: str) -> dict:
+    """Cancel an in-flight task: mark it failed so the daemon stops processing it."""
+    store = _store()
+    t = store.get(task_id)
+    if not t:
+        raise KeyError(f"no task {task_id}")
+    if not _task_can_cancel(t.status):
+        raise ValueError(
+            f"task {t.id} is '{t.status}' — cannot cancel (terminal or awaiting approval)")
+    t.status = "failed"
+    t.result = "Cancelled by user."
+    t.terminal = True
+    t.activity = "Cancelled by user"
+    t.stage = "failed"
+    t.updated_at = time.time()
+    store.update(t)
+    return _task_dict(t)
 
 
 def clear_tasks(project: str | None = None, status: str | None = None) -> dict:
