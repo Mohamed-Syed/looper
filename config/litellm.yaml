@@ -14,6 +14,15 @@
 # Legacy aliases (assistant-leader, coder-worker, hy3-worker, claude/gpt/
 # gemini/deepseek-leader) are RETAINED so existing projects keep working and
 # a UI picker can still select them.
+#
+# ROUTING NOTE (2026-08-06, incident fix): the DeepSeek V4 models are served
+# through OPENROUTER (key valid in the gateway container), because the direct
+# DeepSeek API key on this machine is stale/invalid. When a fresh
+# DEEPSEEK_API_KEY is put in .env AND the gateway container is recreated
+# (docker compose up -d --force-recreate), direct DeepSeek takes over simply
+# by flipping `model:` back to deepseek/<id> — no code changes. Every entry
+# below carries an explicit timeout so a dead upstream fails fast instead of
+# hanging the CEO chat / a task for minutes.
 # =============================================================================
 
 model_list:
@@ -21,26 +30,31 @@ model_list:
   # DEEPSEEK V4 — the primary stack (2026-08-06)
   # =====================================================================
   # LEADER / CEO tier — deep reasoning, agentic-coding SOTA, 1M context.
+  # Served via OpenRouter (valid key); direct DeepSeek is the documented
+  # swap-in once the API key is refreshed.
   - model_name: deepseek-v4-pro
     litellm_params:
-      model: deepseek/deepseek-v4-pro
-      api_key: os.environ/DEEPSEEK_API_KEY
+      model: openrouter/deepseek/deepseek-v4-pro
+      api_key: os.environ/OPENROUTER_API_KEY
+      timeout: 180
 
   # SUB-AGENT / WORKER tier — fast, cheap, near-Pro reasoning on simple tasks.
   - model_name: deepseek-v4-flash
     litellm_params:
-      model: deepseek/deepseek-v4-flash
-      api_key: os.environ/DEEPSEEK_API_KEY
+      model: openrouter/deepseek/deepseek-v4-flash
+      api_key: os.environ/OPENROUTER_API_KEY
+      timeout: 120
 
   # =====================================================================
   # LEGACY / PLATFORM-MANAGER aliases (retained, DeepSeek V4-backed)
   # =====================================================================
   # "assistant-leader" is the generic platform-manager alias the chat
-  # surfaces default to; it now answers via DeepSeek V4 Pro.
+  # surfaces default to; it now answers via DeepSeek V4 Pro (OpenRouter).
   - model_name: assistant-leader
     litellm_params:
-      model: deepseek/deepseek-v4-pro
-      api_key: os.environ/DEEPSEEK_API_KEY
+      model: openrouter/deepseek/deepseek-v4-pro
+      api_key: os.environ/OPENROUTER_API_KEY
+      timeout: 180
 
   # Balanced coder worker (cheap OpenRouter) kept for projects that opt out
   # of the DeepSeek stack.
@@ -73,8 +87,9 @@ model_list:
 
   - model_name: deepseek-leader
     litellm_params:
-      model: deepseek/deepseek-v4-pro
-      api_key: os.environ/DEEPSEEK_API_KEY
+      model: openrouter/deepseek/deepseek-v4-pro
+      api_key: os.environ/OPENROUTER_API_KEY
+      timeout: 180
 
   - model_name: moonshot-leader
     litellm_params:
@@ -126,7 +141,7 @@ router_settings:
 
 litellm_settings:
   drop_params: true          # silently drop provider-unsupported params
-  request_timeout: 900
+  request_timeout: 300       # hard cap so a dead upstream never hangs a turn
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
