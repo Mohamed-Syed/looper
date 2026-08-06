@@ -1864,6 +1864,20 @@ async function refreshEngine() {
       ? `running · ${s.in_flight} in-flight · up ${fmtAgo(s.started_at)}` : "stopped";
     $("#engineStart").disabled = s.running;
     $("#engineStop").disabled = !s.running;
+    // sidebar SYSTEM STATUS card — same live state, always visible
+    const sd = $("#sideEngineDot");
+    if (sd) sd.className = `dot ${s.running ? "dot-on" : "dot-off"}`;
+    const st = $("#sideEngineState");
+    if (st) { st.textContent = s.running ? "running" : "stopped"; st.className = `side-status-state ${s.running ? "on" : "off"}`; }
+  } catch {}
+  try {
+    const ov = await api.get("/api/overview");
+    const g = ov.grouped || {};
+    const box = $("#sideStats");
+    if (box) box.innerHTML =
+      `<span>${g.in_flight || 0} in flight</span>` +
+      `<span>${g.waiting || 0} waiting</span>` +
+      `<span>${g.published || 0} published</span>`;
   } catch {}
 }
 $("#engineStart").addEventListener("click", async () => {

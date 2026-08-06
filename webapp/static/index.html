@@ -39,7 +39,19 @@
         </div>
       </div>
 
+      <div class="side-status">
+        <div class="side-status-head">
+          <span id="sideEngineDot" class="dot dot-off"></span>
+          <span class="side-status-title">SYSTEM STATUS</span>
+          <span id="sideEngineState" class="side-status-state">stopped</span>
+        </div>
+        <div id="sideStats" class="side-stats">
+          <span>— in flight</span><span>— waiting</span><span>— published</span>
+        </div>
+      </div>
+
       <nav class="nav">
+        <div class="nav-caption">NAVIGATION</div>
         <button class="nav-item active" data-view="dashboard"><span>◇</span> Dashboard</button>
         <button class="nav-item" data-view="tasks"><span>☰</span> Tasks</button>
         <button class="nav-item" data-view="monitor"><span>⚡</span> Monitor</button>
@@ -97,6 +109,6 @@
 
   <script src="/vis-network.min.js"></script>
   <script src="/apexcharts.min.js"></script>
-  <script type="module" src="/app.js?v=20260806m"></script>
+  <script type="module" src="/app.js?v=20260806n"></script>
 </body>
 </html>

@@ -105,7 +105,29 @@ body {
 .brand-name { font-weight: 700; font-size: 18px; letter-spacing: -0.2px; }
 .brand-sub { font-size: 10px; letter-spacing: 1.6px; color: var(--text-dim); margin-top: 2px; }
 
-.nav { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.nav {
+  display: flex; flex-direction: column; gap: 8px; margin-top: 12px;
+  /* the nav absorbs the middle space and scrolls internally on short
+     screens — brand/status stay pinned on top, engine/user at the bottom */
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+}
+.nav-caption {
+  font-size: 10px; letter-spacing: 1.6px; color: var(--text-faint);
+  padding: 0 4px 2px; border-bottom: 1px solid var(--border); margin-bottom: 2px;
+}
+/* compact system status card — fills the space under the brand so the
+   bottom-anchored navigation reads as intentional, not as a gap */
+.side-status {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 12px 11px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--panel-solid);
+}
+.side-status-head { display: flex; align-items: center; gap: 7px; }
+.side-status-title { font-size: 10px; letter-spacing: 1.4px; color: var(--text-faint); flex: 1; }
+.side-status-state { font-size: 11px; font-weight: 600; }
+.side-status-state.on { color: var(--ok); }
+.side-status-state.off { color: var(--text-faint); }
+.side-stats { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-dim); }
 .nav-item {
   display: flex; align-items: center; gap: 13px; width: 100%; text-align: left;
   padding: 11px 14px; border: none; border-radius: var(--radius-sm);

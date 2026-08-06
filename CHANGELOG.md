@@ -4,6 +4,19 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.3.1] — 2026-08-06
+
+### Fixed
+- **Sidebar dead zone removed**: the bottom-anchored navigation left a large
+  empty gap between the logo and the first icon. A compact SYSTEM STATUS card
+  (engine state + in-flight/waiting/published counts, live) now sits under
+  the brand, and the docked navigation carries a "NAVIGATION" caption — the
+  layout reads as intentional and professional.
+- **Sidebar overflow on short screens**: the full sidebar (brand + status +
+  7 nav items + engine + user row) could exceed 100vh and clip the user row;
+  the nav zone now absorbs the middle space and scrolls internally, keeping
+  brand/status pinned on top and engine/user visible at the bottom.
+
 ## [v2.3.0] — 2026-08-06
 
 ### Added
