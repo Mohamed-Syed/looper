@@ -31,19 +31,21 @@ model_list:
   # =====================================================================
   # LEADER / CEO tier — deep reasoning, agentic-coding SOTA, 1M context.
   # Served via OpenRouter (valid key); direct DeepSeek is the documented
-  # swap-in once the API key is refreshed.
+  # swap-in once the API key is refreshed. 300s: real plan/review calls with
+  # context routinely take 1-3 min on OpenRouter; cutting them at 120s failed
+  # working tasks (ReadTimeout), so the cap must exceed realistic call time.
   - model_name: deepseek-v4-pro
     litellm_params:
       model: openrouter/deepseek/deepseek-v4-pro
       api_key: os.environ/OPENROUTER_API_KEY
-      timeout: 180
+      timeout: 300
 
   # SUB-AGENT / WORKER tier — fast, cheap, near-Pro reasoning on simple tasks.
   - model_name: deepseek-v4-flash
     litellm_params:
       model: openrouter/deepseek/deepseek-v4-flash
       api_key: os.environ/OPENROUTER_API_KEY
-      timeout: 120
+      timeout: 300
 
   # =====================================================================
   # LEGACY / PLATFORM-MANAGER aliases (retained, DeepSeek V4-backed)
@@ -54,7 +56,7 @@ model_list:
     litellm_params:
       model: openrouter/deepseek/deepseek-v4-pro
       api_key: os.environ/OPENROUTER_API_KEY
-      timeout: 180
+      timeout: 300
 
   # Balanced coder worker (cheap OpenRouter) kept for projects that opt out
   # of the DeepSeek stack.
@@ -89,7 +91,7 @@ model_list:
     litellm_params:
       model: openrouter/deepseek/deepseek-v4-pro
       api_key: os.environ/OPENROUTER_API_KEY
-      timeout: 180
+      timeout: 300
 
   - model_name: moonshot-leader
     litellm_params:
@@ -125,15 +127,33 @@ model_list:
 
 # ---- Fallback ordering: primary -> cloud -> free hosted --------------------
 router_settings:
+  # Retry counts per exception type (this LiteLLM version's RetryPolicy uses
+  # `<Exception>Retries` fields — a nested per-exception map is silently
+  # ignored). Deliberately LOW: credit/balance errors (402/429) and invalid
+  # keys are PERMANENT — retrying them only turns fast failures into
+  # multi-minute hangs (observed: 4 retries × dead fallback chain = 4-min
+  # hang). One retry absorbs transient blips; a real failure surfaces in
+  # seconds.
+  retry_policy:
+    RateLimitErrorRetries: 1
+    TimeoutErrorRetries: 1
+    InternalServerErrorRetries: 1
+  num_retries: 1
   fallbacks:
-    - deepseek-v4-pro: [assistant-leader, claude-leader, gpt-leader, gemini-leader]
-    - deepseek-v4-flash: [coder-worker, hy3-worker, gemini-free-leader]
-    - assistant-leader: [claude-leader, gpt-leader, gemini-leader, groq-free-leader]
-    - coder-worker: [hy3-worker, claude-leader, gpt-leader, gemini-free-leader]
+    # Default stack: OpenRouter first, then the FREE tier as the terminal
+    # fallback so the platform keeps working (at lower quality) when credits
+    # are exhausted — never a hang. Dead paid providers (no-credits OpenAI,
+    # invalid Groq, 404 Gemini) stay OUT of these chains.
+    - deepseek-v4-pro: [deepseek-v4-flash, coder-worker, hy3-worker]
+    - deepseek-v4-flash: [coder-worker, hy3-worker]
+    - assistant-leader: [deepseek-v4-pro, coder-worker, hy3-worker]
+    - deepseek-leader: [deepseek-v4-pro, coder-worker, hy3-worker]
+    - coder-worker: [hy3-worker]
+    # Opt-in paid/cloud leaders — only used when explicitly selected per
+    # project; keep their original chains (they assume funded keys).
     - claude-leader: [gpt-leader, gemini-leader, groq-free-leader]
     - gpt-leader: [claude-leader, gemini-leader, groq-free-leader]
     - gemini-leader: [gemini-free-leader, gpt-leader, claude-leader]
-    - deepseek-leader: [assistant-leader, claude-leader, gpt-leader]
     - moonshot-leader: [claude-leader, gpt-leader]
     - zhipu-leader: [claude-leader, gpt-leader]
     - groq-free-leader: [gemini-free-leader]

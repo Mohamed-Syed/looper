@@ -1,0 +1,13 @@
+{
+  "name": "looper-console-e2e",
+  "version": "2.1.1",
+  "private": true,
+  "description": "Cypress E2E tests for the Looper web console (requires the console running on 127.0.0.1:8080).",
+  "scripts": {
+    "test:e2e": "cypress run --browser chrome",
+    "test:e2e:headed": "cypress open"
+  },
+  "devDependencies": {
+    "cypress": "^13.13.0"
+  }
+}
