@@ -1238,7 +1238,7 @@ views.ceo = async () => {
     <div class="flex" style="gap:6px;align-items:center;margin-bottom:10px;font-size:12px">
       <button class="btn btn-sm" id="ceoMic" title="Hold and speak">🎤 Speak</button>
       <button class="btn btn-sm" id="ceoConv" title="Voice conversation: after the CEO replies aloud the mic re-arms automatically — hands-free turn-taking">🎙 Conversation</button>
-      <span id="ceoSpeakingDot" class="ceo-speaking hidden" title="CEO is speaking"><span></span><span></span><span></span></span>
+      <span id="ceoOrb" class="ceo-orb" title="CEO voice — speaking / listening"><i></i><i></i><i></i></span>
       <select class="select btn-sm" id="ceoVoice" style="max-width:200px;padding:6px 10px">
         ${(vcap.voices || []).map((v) => `<option value="${v}" ${v === vcap.default_voice ? "selected" : ""}>${esc(v)}</option>`).join("")}
       </select>
@@ -1327,7 +1327,7 @@ async function typeReply(el, text) {
     shown += w;
     el.innerHTML = esc(shown).replace(/\n/g, "<br>");
     // breathe at sentence ends so it reads like speech
-    await new Promise((r) => setTimeout(r, /[.!?]["']?\s*$/.test(w) ? 90 : 9));
+    await new Promise((r) => setTimeout(r, /[.!?]["']?\s*$/.test(w) ? 55 : 5));
   }
 }
 
@@ -1344,14 +1344,14 @@ async function speakSegments(text, onDone) {
   if (_ceoSpeaking) { if (onDone) onDone(); return; }
   _ceoSpeaking = true; _ceoStopSpeaking = false;
   const status = $("#cStatus");
-  const dot = $("#ceoSpeakingDot");
+  const orb = $("#ceoOrb");
   const segs = splitSentences(text).slice(0, 14);   // hard cap for sanity
   if (!segs.length) { _ceoSpeaking = false; if (onDone) onDone(); return; }
   try {
     for (const seg of segs) {
       if (_ceoStopSpeaking) break;
       if (status) status.textContent = "CEO speaking…";
-      if (dot) dot.classList.remove("hidden");
+      if (orb) orb.classList.add("active");
       const voice = ($("#ceoVoice") || {}).value || "";
       const buf = await api.audio("/api/voice/speak", { text: seg, voice });
       const blob = new Blob([buf], { type: "audio/mpeg" });
@@ -1367,7 +1367,9 @@ async function speakSegments(text, onDone) {
     }
   } catch { /* speech is best-effort */ }
   _ceoSpeaking = false;
-  if (dot) dot.classList.add("hidden");
+  // the orb stays lit in voice-conversation mode while the mic re-arms;
+  // otherwise it goes quiet.
+  if (orb && !_ceoConvMode) orb.classList.remove("active");
   if (status && !_ceoStopSpeaking) status.textContent = "";
   if (onDone) onDone();
 }
@@ -1383,8 +1385,14 @@ function stopSpeaking() {
 let _ceoRec = null;
 function toggleCeoMic() {
   const mic = $("#ceoMic");
+  const orb = $("#ceoOrb");
   if (_ceoSpeaking) { stopSpeaking(); }        // talking over the CEO = interrupt
-  if (_ceoRec) { _ceoRec.stop(); _ceoRec = null; mic.classList.remove("voice-rec"); mic.textContent = "🎤 Speak"; return; }
+  if (_ceoRec) {
+    _ceoRec.stop(); _ceoRec = null;
+    mic.classList.remove("voice-rec"); mic.textContent = "🎤 Speak";
+    if (orb && !_ceoSpeaking) orb.classList.remove("active");
+    return;
+  }
   if (!navigator.mediaDevices || !(window.SpeechRecognition || window.webkitSpeechRecognition)) {
     toast("Hold-and-speak needs browser SpeechRecognition (Chrome/Edge).", "err"); return;
   }
@@ -1394,14 +1402,15 @@ function toggleCeoMic() {
   rec.lang = "en-US";
   rec.interimResults = false;
   mic.classList.add("voice-rec"); mic.textContent = "⏹ Stop";
+  if (orb) orb.classList.add("active");          // listening — the globe is alive
   rec.onresult = (ev) => {
     const txt = ev.results[0][0].transcript;
     mic.classList.remove("voice-rec"); mic.textContent = "🎤 Speak";
     _ceoRec = null;
     ceoSend(txt);
   };
-  rec.onerror = (e) => { mic.classList.remove("voice-rec"); mic.textContent = "🎤 Speak"; _ceoRec = null; toast("Voice error: " + e.error, "err"); };
-  rec.onend = () => { mic.classList.remove("voice-rec"); mic.textContent = "🎤 Speak"; _ceoRec = null; };
+  rec.onerror = (e) => { mic.classList.remove("voice-rec"); mic.textContent = "🎤 Speak"; _ceoRec = null; if (orb && !_ceoSpeaking) orb.classList.remove("active"); toast("Voice error: " + e.error, "err"); };
+  rec.onend = () => { mic.classList.remove("voice-rec"); mic.textContent = "🎤 Speak"; _ceoRec = null; if (orb && !_ceoSpeaking) orb.classList.remove("active"); };
   rec.start();
 }
 

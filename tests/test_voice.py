@@ -20,13 +20,13 @@ import webapp.voice as voice
 
 
 def test_capability_shape_and_defaults():
-    assert voice.DEFAULT_VOICE == "en-US-JennyNeural"  # warm, conversational default
+    assert voice.DEFAULT_VOICE == "en-GB-RyanNeural"  # JARVIS-style default
     assert "en-GB-RyanNeural" in voice.voices()
     cap = {"tts": voice.tts_available(), "voices": voice.voices(),
            "default_voice": voice.DEFAULT_VOICE}
     assert isinstance(cap["tts"], bool)
     assert isinstance(cap["voices"], list) and cap["voices"]
-    assert cap["default_voice"] == "en-US-JennyNeural"
+    assert cap["default_voice"] == "en-GB-RyanNeural"
 
 
 def test_speak_degrades_cleanly_without_edge_tts(monkeypatch):

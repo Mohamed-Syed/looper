@@ -99,12 +99,13 @@ body {
 }
 .brand-mark svg { width: 100%; height: 100%; display: block; }
 .brand-loop { transform-box: view-box; transform-origin: 32px 32px; }
-.brand-mark.running .brand-loop { animation: logoSpin 3s linear infinite; }
+/* slow, smooth rotation — 6s per turn so the loop reads as calm motion */
+.brand-mark.running .brand-loop { animation: logoSpin 6s linear infinite; }
 @keyframes logoSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .brand-name { font-weight: 700; font-size: 18px; letter-spacing: -0.2px; }
 .brand-sub { font-size: 10px; letter-spacing: 1.6px; color: var(--text-dim); margin-top: 2px; }
 
-.nav { display: flex; flex-direction: column; gap: 8px; }
+.nav { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
 .nav-item {
   display: flex; align-items: center; gap: 13px; width: 100%; text-align: left;
   padding: 11px 14px; border: none; border-radius: var(--radius-sm);
@@ -116,7 +117,7 @@ body {
 .nav-item.active { background: var(--grad); color: #fff; font-weight: 600; box-shadow: 0 6px 16px rgba(203,12,159,0.30); }
 
 .engine-panel {
-  margin-top: auto; border-top: 1px solid var(--border); padding-top: 16px;
+  border-top: 1px solid var(--border); padding-top: 16px;
   display: flex; flex-direction: column; gap: 10px;
 }
 .engine-head { display: flex; align-items: center; justify-content: space-between; }
@@ -294,13 +295,35 @@ body.modal-open { overflow: hidden; }
 
 /* ---- chat ---- */
 .chat-thread { display: flex; flex-direction: column; gap: 10px; padding: 6px 0; }
-/* CEO conversational speech: animated waveform while the reply is spoken */
-.ceo-speaking { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
-.ceo-speaking span { width: 3px; border-radius: 2px; background: var(--accent); animation: ceoBar 0.9s ease-in-out infinite; }
-.ceo-speaking span:nth-child(2) { animation-delay: 0.15s; }
-.ceo-speaking span:nth-child(3) { animation-delay: 0.3s; }
-.ceo-speaking.hidden { display: none; }
-@keyframes ceoBar { 0%, 100% { height: 4px; } 50% { height: 12px; } }
+/* ---- CEO voice orb (ChatGPT-style): glowing sphere + orbiting dots ---------
+   The orb breathes while it is active; tiny dots orbit it at different speeds
+   (the "dotted globe"). Active during speaking AND listening so the whole
+   conversation feels alive. */
+.ceo-orb {
+  position: relative; display: inline-block; width: 34px; height: 34px;
+  border-radius: 50%; flex-shrink: 0;
+  background: radial-gradient(circle at 32% 30%, #ff9adc, #a030e0 55%, #43127a);
+  box-shadow: 0 0 20px rgba(203, 12, 159, 0.55), inset 0 -6px 12px rgba(0, 0, 0, 0.35);
+  opacity: 0.45; transition: opacity var(--transition), box-shadow var(--transition);
+}
+.ceo-orb.active { opacity: 1; animation: orbBreathe 2.6s ease-in-out infinite; box-shadow: 0 0 30px rgba(255, 0, 128, 0.7), inset 0 -6px 12px rgba(0, 0, 0, 0.35); }
+.ceo-orb::before {   /* dotted ring orbiting the globe */
+  content: ""; position: absolute; inset: -7px; border-radius: 50%;
+  border: 2px dotted rgba(255, 255, 255, 0.8);
+  animation: logoSpin 6s linear infinite; opacity: 0; transition: opacity var(--transition);
+}
+.ceo-orb.active::before { opacity: 1; }
+.ceo-orb i {          /* specks orbiting at different radii/speeds */
+  position: absolute; top: 50%; left: 50%; width: 5px; height: 5px;
+  margin: -2.5px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.9); opacity: 0;
+  transition: opacity var(--transition);
+}
+.ceo-orb.active i { opacity: 1; animation: orbDot 4.5s linear infinite; }
+.ceo-orb i:nth-child(2) { width: 4px; height: 4px; margin: -2px; animation-duration: 7s; animation-delay: 0.6s; }
+.ceo-orb i:nth-child(3) { width: 6px; height: 6px; margin: -3px; animation-duration: 9s; animation-delay: 1.2s; }
+@keyframes orbDot { from { transform: rotate(0deg) translateX(21px); } to { transform: rotate(360deg) translateX(21px); } }
+@keyframes orbBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 .btn.active { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chat-msg { padding: 10px 14px; border-radius: 12px; max-width: 88%; font-size: 13px; line-height: 1.5; }
 .chat-user { align-self: flex-end; background: var(--grad); color: #fff; }

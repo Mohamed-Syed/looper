@@ -295,7 +295,7 @@ DEEPSEEK_V4_FLASH_ALIAS = "deepseek-v4-flash"
 DEEPSEEK_V4_FLASH_MODEL = "deepseek/deepseek-v4-flash"
 
 # ---- Canonical tier aliases (single source for app code) ------------------
-CEO_LEADER_ALIAS = DEEPSEEK_V4_PRO_ALIAS     # CEO agent
+CEO_LEADER_ALIAS = DEEPSEEK_V4_FLASH_ALIAS     # CEO agent — flash tier for snappy conversation (pro still available via list_models)
 LEADER_ALIAS = DEEPSEEK_V4_PRO_ALIAS         # every project leader
 SUBAGENT_ALIAS = DEEPSEEK_V4_FLASH_ALIAS     # every worker / sub-agent
 REVIEWER_ALIAS = DEEPSEEK_V4_PRO_ALIAS       # security reviewer

@@ -35,23 +35,22 @@ from fastapi import UploadFile
 # returns a clean error instead of crashing the import.
 # ---------------------------------------------------------------------------
 
-# Natural, warm, conversational defaults — the CEO should sound like a human
-# colleague, not a screen-reader. Jenny is a warm US female; Sonia a calm UK
-# female; Christopher a relaxed US male. The rate/pitch tweaks below make the
-# read feel like speech, not dictation.
-DEFAULT_VOICE = "en-US-JennyNeural"
+# The JARVIS-style default: clear, low, confident, slightly British — the
+# Iron-Man-assistant voice the user asked for. Rate/pitch keep it calm and
+# conversational (a slower read = human, not screen-reader).
+DEFAULT_VOICE = "en-GB-RyanNeural"
 DEFAULT_RATE = "-8%"       # slightly slower than default = calmer, more human
 DEFAULT_PITCH = "+0Hz"
 
-# Common streaming/neural voices that read like a real person.
+# Streaming/neural voices. Ryan is the JARVIS voice; the rest are alternates.
 SUPPORTED_VOICES = [
-    "en-US-JennyNeural",    # default — warm, friendly, natural
-    "en-GB-SoniaNeural",    # calm British female
+    "en-GB-RyanNeural",    # default — JARVIS-style: calm, capable, British
+    "en-US-JennyNeural",   # warm, friendly, natural
+    "en-GB-SoniaNeural",   # calm British female
     "en-US-ChristopherNeural",  # relaxed US male
     "en-US-MichelleNeural", # warm US female
-    "en-US-AriaNeural",     # bright, energetic
-    "en-GB-RyanNeural",     # capable British male
-    "en-US-GuyNeural",      # steady US male
+    "en-US-AriaNeural",    # bright, energetic
+    "en-US-GuyNeural",     # steady US male
 ]
 
 try:

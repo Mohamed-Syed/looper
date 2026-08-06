@@ -4,6 +4,24 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.2.2] — 2026-08-06
+
+### Changed
+- **Logo rotation slowed**: 3s → 6s per turn — calm, smooth motion.
+- **Sidebar icons moved to the bottom** of the sidebar (above the engine
+  panel), per the layout preference.
+- **CEO voice is back to JARVIS**: default voice is `en-GB-RyanNeural`
+  (Iron-Man style, calm British) with the conversational pacing kept.
+- **ChatGPT-style voice orb**: the waveform is replaced by a glowing,
+  breathing sphere with orbiting dots (the "dotted globe") that animates
+  while the CEO speaks AND while the mic is listening — the whole
+  conversation feels alive.
+- **CEO responses faster**: the CEO agent now runs on the flash tier
+  (deepseek-v4-flash) instead of pro — removes the slow pro round-trips;
+  typing reveal is quicker too. (The ~4s backend floor is OpenRouter
+  free-tier latency while credits are exhausted; a funded key or a fresh
+  DeepSeek key restores ~1s round-trips.)
+
 ## [v2.2.1] — 2026-08-06
 
 ### Changed
