@@ -23,10 +23,11 @@ class GatewayError(RuntimeError):
 
 
 # 4xx statuses that are PERMANENT — retrying them just re-hammers a dead
-# config (bad key, unknown model, invalid payload). 429 (rate limit) and 5xx
-# are transient and worth one retry; the gateway's own retry policy already
-# covers its upstream, so the client must not multiply that.
-_NON_RETRYABLE_STATUS = {400, 401, 403, 404, 405, 422}
+# config (bad key, unknown model, invalid payload, exhausted credit balance).
+# 429 (rate limit) and 5xx are transient and retried once client-side AND
+# once gateway-side (RateLimitErrorRetries/InternalServerErrorRetries: 1) —
+# bounded to 2 upstream calls, and worth it: bursts ride through.
+_NON_RETRYABLE_STATUS = {400, 401, 402, 403, 404, 405, 422}
 
 
 def _retryable(exc: Exception) -> bool:
@@ -61,7 +62,9 @@ class OpenAICompatibleGateway(Gateway):
             ],
         }
         last_exc: Exception | None = None
+        attempts_made = 0
         for attempt in range(self._cfg.max_retries + 1):
+            attempts_made += 1
             try:
                 resp = await self._client.post("/chat/completions", json=payload)
                 resp.raise_for_status()
@@ -81,7 +84,7 @@ class OpenAICompatibleGateway(Gateway):
                       prompt_tokens=usage.get("prompt_tokens"),
                       completion_tokens=usage.get("completion_tokens"))
                 return text
-            except (httpx.HTTPError, KeyError, IndexError) as exc:
+            except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
                 last_exc = exc
                 trace("gateway.error", model=model, attempt=attempt,
                       error=f"{type(exc).__name__}: {exc}")
@@ -91,7 +94,7 @@ class OpenAICompatibleGateway(Gateway):
                     await _backoff(attempt)
         raise GatewayError(
             f"gateway call for model '{model}' failed after "
-            f"{self._cfg.max_retries + 1} attempts: {last_exc}")
+            f"{attempts_made} attempt(s): {last_exc}")
 
     async def chat_raw(self, model: str, messages: list[dict],
                        tools: list[dict] | None = None,
@@ -118,7 +121,9 @@ class OpenAICompatibleGateway(Gateway):
             payload["tool_choice"] = tool_choice
 
         last_exc: Exception | None = None
+        attempts_made = 0
         for attempt in range(self._cfg.max_retries + 1):
+            attempts_made += 1
             try:
                 resp = await self._client.post("/chat/completions", json=payload)
                 resp.raise_for_status()
@@ -137,7 +142,7 @@ class OpenAICompatibleGateway(Gateway):
                       prompt_tokens=usage.get("prompt_tokens"),
                       completion_tokens=usage.get("completion_tokens"))
                 return msg
-            except (httpx.HTTPError, KeyError, IndexError) as exc:
+            except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
                 last_exc = exc
                 trace("gateway.error", model=model, attempt=attempt,
                       error=f"{type(exc).__name__}: {exc}")
@@ -147,7 +152,7 @@ class OpenAICompatibleGateway(Gateway):
                     await _backoff(attempt)
         raise GatewayError(
             f"gateway tool-call for model '{model}' failed after "
-            f"{self._cfg.max_retries + 1} attempts: {last_exc}")
+            f"{attempts_made} attempt(s): {last_exc}")
 
     async def transcribe_audio(self, filename: str, data: bytes) -> str:
         """Transcribe an audio blob via an OpenAI-compatible /audio/transcriptions
@@ -157,7 +162,9 @@ class OpenAICompatibleGateway(Gateway):
         model = os.environ.get("STT_MODEL", "whisper-1")
         files = {"file": (filename or "audio.webm", data, "application/octet-stream")}
         last_exc: Exception | None = None
+        attempts_made = 0
         for attempt in range(self._cfg.max_retries + 1):
+            attempts_made += 1
             try:
                 resp = await self._client.post(
                     "/audio/transcriptions",
@@ -167,7 +174,7 @@ class OpenAICompatibleGateway(Gateway):
                 text = (resp.json().get("text") or "").strip()
                 trace("gateway.transcribe", model=model, chars=len(text))
                 return text
-            except (httpx.HTTPError, KeyError, IndexError) as exc:
+            except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
                 last_exc = exc
                 trace("gateway.transcribe.error", model=model, attempt=attempt,
                       error=f"{type(exc).__name__}: {exc}")
@@ -176,7 +183,7 @@ class OpenAICompatibleGateway(Gateway):
                 if attempt < self._cfg.max_retries:
                     await _backoff(attempt)
         raise GatewayError(
-            f"transcription failed after {self._cfg.max_retries + 1} attempts: "
+            f"transcription failed after {attempts_made} attempt(s): "
             f"{last_exc}")
 
     async def aclose(self) -> None:

@@ -4,6 +4,38 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.1.4] — 2026-08-06
+
+Second CodeRabbit review pass (6f35913..HEAD) + engine animation.
+
+### Added
+- **Engine breathing animation**: the ENGINE panel glows with a smooth
+  2.2s pulse while running; it fades out over .45s when stopped. Dot state
+  flips are CSS transitions. Verified live (CDP): animation active on
+  running, `animationName: none` on stop, resumes on start.
+
+### Fixed
+- **Stale modal-fill race** (`modalSeq` guard): opening task/drilldown A,
+  then B, no longer lets A's slow fetches clobber B's modal — the wrong
+  task could previously be approved/deleted.
+- **Leaked 2s poller**: closing a modal mid-fetch no longer leaves it
+  polling a hidden modal forever (visibility check before start + in the
+  interval).
+- **`Store.answer` now performs the WHOLE transition in one UPDATE** —
+  status→pending, attempts reset, verify_commands reset to '[]' (fresh
+  project defaults on resume) — closing the window where the daemon could
+  claim the task with stale verify commands between the old two commits.
+- **Gateway client**: 402 (exhausted credits) added to the permanent
+  no-retry set; error messages report the true attempt count; a non-JSON
+  proxy response (`ValueError`) is retried/wrapped like any other error.
+- **Leader chat persists the user's message BEFORE the gateway call** —
+  an unreachable model no longer swallows the bubble from the thread.
+- **Status dropdown reflects multi-status drilldown filters** (first
+  member shown instead of falsely "All statuses"); modal error states keep
+  the close button.
+- **tests/test_config.py hard-sets LOOP_CONFIG_DIR** and reads litellm.yaml
+  from the same config dir the app uses (no twin-tree drift).
+
 ## [v2.1.3] — 2026-08-06
 
 CodeRabbit-grade review follow-up (3-reviewer fan-out). All actionable

@@ -18,9 +18,10 @@ import tempfile
 
 _TMP = tempfile.mkdtemp(prefix="loop_config_test_")
 os.environ["LOOP_HOME"] = _TMP
-os.environ.setdefault(
-    "LOOP_CONFIG_DIR",
-    str(Path(__file__).resolve().parent.parent / "config"))
+# HARD-set (not setdefault): loopeng.config binds CONFIG_DIR at import time,
+# so the test must own the value — a shell-exported LOOP_CONFIG_DIR would
+# make the test validate a DIFFERENT config tree than the repo's.
+os.environ["LOOP_CONFIG_DIR"] = str(Path(__file__).resolve().parent.parent / "config")
 
 import yaml  # noqa: E402
 
@@ -42,8 +43,6 @@ class _DummyGateway:
 
 
 def main() -> None:
-    repo = Path(__file__).resolve().parent.parent
-
     print("CONFIG REGRESSION GUARDS (offline)")
     print("-" * 60)
 
@@ -57,7 +56,10 @@ def main() -> None:
     #    request_timeout must fit inside the webapp's client timeout_s, or
     #    the client cuts working calls (the 120-vs-300 incident).
     cfg = load()
-    litellm = yaml.safe_load((repo / "config" / "litellm.yaml").read_text())
+    # Resolve litellm.yaml from the SAME config dir the app loaded — never a
+    # hardcoded twin, so the two files can't drift apart under the test.
+    litellm = yaml.safe_load(
+        (Path(os.environ["LOOP_CONFIG_DIR"]) / "litellm.yaml").read_text())
     for entry in litellm["model_list"]:
         lp = entry.get("litellm_params", {})
         if "timeout" in lp:

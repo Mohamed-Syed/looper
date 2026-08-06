@@ -250,7 +250,10 @@ def answer_task(task_id: str, answer: str) -> dict:
         cur = store.get(task_id)
         raise ValueError(
             f"task {task_id} is '{cur.status if cur else 'gone'}' — already resumed (refreshing)")
-    store.requeue(task_id)
+    # NOTE: no separate store.requeue() — Store.answer already performed the
+    # whole needs_input -> pending transition (incl. verify_commands='[]') in
+    # one atomic UPDATE, so there is no window where the daemon could claim
+    # the task with stale verify commands.
     _append_task_summary(task_id, f"**User answered the leader:** {text}")
     return _task_dict(store.get(task_id))
 
