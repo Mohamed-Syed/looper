@@ -224,7 +224,6 @@ views.dashboard = async () => {
     </div>`;
   }).join("");
 
-  const eng = ov.engine || {};
   const both = (await api.get("/api/tasks?status=awaiting_approval,needs_input"));
   const approvals = both.filter((t) => t.status === "awaiting_approval");
   const blocked = both.filter((t) => t.status === "needs_input");
@@ -255,21 +254,7 @@ views.dashboard = async () => {
         <input type="date" class="input" id="cTo" style="max-width:160px" value="${state.customTo}">
         <button class="btn btn-sm" id="applyRange">Apply</button>` : ""}
     </div>
-    <div class="grid grid-stats">${tilesHtml}</div>
-    <div class="card" style="margin-top:16px">
-      <div class="flex between">
-        <strong>Engine</strong>
-        ${eng.running ? '<span class="badge s-published">running</span>' : '<span class="badge s-pending">stopped</span>'}
-      </div>
-      <div class="kv" style="margin-top:12px">
-        <dt>Uptime</dt><dd class="mono">${eng.running ? fmtAgo(eng.started_at) : "—"}</dd>
-        <dt>Heartbeat</dt><dd class="mono">${eng.heartbeat_s}s</dd>
-        <dt>Max concurrent</dt><dd class="mono">${eng.max_tasks}</dd>
-        <dt>Gateway</dt><dd class="mono">${esc(eng.gateway || "")}</dd>
-        <dt>Projects</dt><dd class="mono">${ov.projects}</dd>
-        <dt>Exec loop (default)</dt><dd class="mono">${state.loops.find((l) => l.legacy)?.id || "linear"}</dd>
-      </div>
-    </div>`;
+    <div class="grid grid-stats">${tilesHtml}</div>`;
 };
 
 const TILE_LABELS = {
@@ -1864,6 +1849,12 @@ async function refreshEngine() {
       ? `running · ${s.in_flight} in-flight · up ${fmtAgo(s.started_at)}` : "stopped";
     $("#engineStart").disabled = s.running;
     $("#engineStop").disabled = !s.running;
+    // top-right engine chip — same live state, visible on every view
+    const cd = $("#chipDot");
+    if (cd) cd.className = `dot ${s.running ? "dot-on" : "dot-off"}`;
+    const ct = $("#chipText");
+    if (ct) ct.textContent = s.running
+      ? `engine running · ${s.in_flight} in-flight` : "engine stopped";
   } catch {}
 }
 $("#engineStart").addEventListener("click", async () => {

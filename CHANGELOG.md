@@ -4,6 +4,16 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.4.2] — 2026-08-06
+
+### Changed
+- **Engine status moved to the top-right corner**: the dashboard's bulky
+  Engine card (uptime/heartbeat/gateway KV dump) is gone — the dashboard now
+  shows the stat tiles cleanly. Engine state lives in a compact pill in the
+  top bar (green/red dot + "engine running · N in-flight"), live on every
+  view via the existing 5s poll. The sidebar ENGINE panel stays as the
+  control surface (Start/Stop).
+
 ## [v2.4.1] — 2026-08-06
 
 ### Fixed
