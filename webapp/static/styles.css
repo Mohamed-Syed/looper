@@ -116,7 +116,8 @@ body {
 .engine-head { display: flex; align-items: center; justify-content: space-between; }
 .engine-title { font-size: 11px; letter-spacing: 1.6px; color: var(--text-dim); }
 .engine-meta { font-size: 12px; color: var(--text-dim); }
-.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block;
+  transition: background .35s ease, box-shadow .35s ease, transform .35s ease; }
 .dot-on { background: var(--ok); box-shadow: 0 0 0 4px rgba(130,214,22,0.18); }
 .dot-off { background: var(--text-faint); }
 /* working state: the status dot becomes a small rotating ⟳ "round arrow" ring */
@@ -128,6 +129,27 @@ body {
 .engine-dot-running.running { color: var(--ok); }
 @keyframes spinArc { to { transform: rotate(360deg); } }
 .engine-btns { display: flex; gap: 8px; }
+
+/* ---- engine running animation ------------------------------------------
+   While the engine runs, the whole ENGINE panel breathes: a soft glow
+   swells and relaxes (2.2s ease-in-out, infinite). When the engine stops
+   the class is removed and the glow fades out smoothly over .45s — no
+   abrupt jump. The state flip of the dot itself is a CSS transition too. */
+.engine-panel { position: relative; }
+.engine-panel::after {
+  content: ""; position: absolute; inset: 0; border-radius: 12px;
+  pointer-events: none; opacity: 0;
+  box-shadow: 0 0 0 0 rgba(130, 214, 22, 0);
+  transition: opacity .45s ease, box-shadow .45s ease;
+}
+.engine-panel.running::after {
+  opacity: 1;
+  animation: engineBreath 2.2s ease-in-out infinite;
+}
+@keyframes engineBreath {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(130, 214, 22, 0); }
+  50%      { box-shadow: 0 0 20px 3px rgba(130, 214, 22, 0.30); }
+}
 
 /* brand (logo) doubles as a clickable "home" affordance */
 .sidebar-foot { display: flex; flex-direction: column; gap: 6px; }
