@@ -8,10 +8,12 @@ gateway:
   # decided by the alias + config/litellm.yaml.
   base_url: ${GATEWAY_BASE_URL:-http://localhost:4000/v1}
   api_key: ${LITELLM_MASTER_KEY:-sk-loop-local}
-  # 360s: must EXCEED the gateway's per-model timeouts (300s) so the gateway's
-  # own error/timeout surfaces here instead of this client cutting first.
-  timeout_s: 360
-  max_retries: 2
+  # 420s > the gateway's 300s per-model timeout so ONE fallback hop completes
+  # (primary + hop ≈ 600s worst case is cut at 420 — the client retries the
+  # whole call once with backoff instead). Permanent 4xx (bad key, unknown
+  # model) are NOT retried client-side, so those fail in seconds.
+  timeout_s: 420
+  max_retries: 1
 
 loop:
   heartbeat_seconds: 15

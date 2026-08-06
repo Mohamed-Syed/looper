@@ -9,6 +9,10 @@ REM       your Wi-Fi re-connects; see notes below for a FIXED IP)
 REM
 REM  The PORT is fixed at 8080. Override with WEB_PORT if you must.
 REM
+REM  NOTE: the engine (autonomous daemon) does NOT auto-start with
+REM  the console — hit Start in the UI (or POST /api/engine/start)
+REM  after a console restart.
+REM
 REM  SECURITY: binding 0.0.0.0 makes the console reachable from other
 REM  devices on your network. Looper has NO built-in auth, so only do
 REM  this on a network you trust. To keep it laptop-only, run:
