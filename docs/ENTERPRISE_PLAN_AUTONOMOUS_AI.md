@@ -293,7 +293,14 @@ flowchart LR
 
 ---
 
-## 9. NEXT ACTIONS (where we left off — 2026-07-24)
+## 9. NEXT ACTIONS (where we left off — 2026-08-06)
+
+> Latest: **v2.4.2** committed & pushed (main == origin/main). The console is
+> production-grade local: sign-in auth, knowledge-graph dashboard, CEO voice
+> agent (JARVIS-style, ChatGPT-style orb), redesigned logo, bottom nav, live
+> pipeline monitor, GitHub-issues discovery, patch-based edits. All 12 test
+> suites + Cypress 19/19 green. **Continuation handoff: docs/CONTINUATION.md.**
+> Full round history: Section 13 (2026-08-06 entry).
 
 > Original Phase 0 questions below are **resolved** — Phase 0 and Milestone B
 > are implemented, tested, security-audited, and open-sourced. See Section 13
@@ -359,6 +366,57 @@ audit + fixes, open-sourced at https://github.com/Mohamed-Syed/looper.
 ---
 
 ## 13. IMPLEMENTATION LOG
+
+### 2026-08-06 — five console/pipeline rounds (v2.3.0 → v2.4.2), all committed & pushed to github.com/Mohamed-Syed/looper (main)
+1. **v2.3.0 — sign-in page fronts the console (auth round).** Branded
+   `/login` page (username + password, gradient background, Looper mark);
+   `_AuthMiddleware` gates `/api/*` + the SPA root (302 → /login); signed
+   3-part session cookie `looper_session`; `POST /api/auth/login|logout`,
+   `GET /api/auth/me`; WS `/ws` accepts the session cookie; config via
+   `LOOPER_USERNAME` / `LOOPER_PASSWORD` / `LOOPER_SECRET` (random password
+   generated + persisted to gitignored file if unset) and
+   `LOOPER_AUTH_DISABLED=1` escape hatch; legacy `WEB_AUTH_TOKEN` bearer
+   still accepted. FIXED a real bug found live: `_authed()` treated an
+   UNSET bearer token as "open" (correct for the old opt-in model) — the
+   token branch now requires a configured token, so password-only mode
+   really gates. Regression test added (password-only mode → 401/302).
+   Cypress `auth.cy.js` + a sign-in hook in `cypress/support/e2e.js` keep
+   every spec green under auth (19/19). Caught + fixed a Cypress assertion
+   that matched the `<title>` instead of body content.
+2. **v2.3.1 — sidebar dead zone removed.** Bottom-anchored nav left a large
+   gap under the logo; the fix ADDED a SYSTEM STATUS card + NAVIGATION
+   caption — which the user did not ask for.
+3. **v2.4.0 — roadmap items 3+4: GitHub issues discovery + patch-based
+   edits.** `GitHubIssuesSource` (`loopeng/discover.py`): open issues in
+   `LOOPER_GH_ISSUES_REPO` become tasks with stable `gh-<n>` ids (state DB
+   dedupes), PRs ignored, blocking fetch wrapped in `asyncio.to_thread`,
+   per-source try/except so one broken source never stalls the heartbeat;
+   daemon discovery is now a chained source list (queue always last).
+   Harness ````edit:path```` blocks (`### REPLACE` / `### WITH`) apply
+   surgical find/replace on existing files; exact match enforced, failures
+   surfaced (`files.edit_failed` trace), empty-snippet guarded; workspace
+   files written with LF endings + CRLF fallback so Windows matching is
+   stable (this fixed a mixed-line-ending corruption bug found by testing).
+   New `tests/test_discover.py`; `test_harness` gained edit-block coverage.
+   Live probe: repo issue #1 is a Dependabot PR — correctly ignored.
+4. **v2.4.1 — remove unrequested additions, proper engine area.** Removed
+   the SYSTEM STATUS card + NAVIGATION caption (user: "I didn't told you to
+   add this, why did you add? remove that"). Nav sits directly under the
+   brand (no dead zone, absorbs middle space, scrolls on short screens);
+   ENGINE panel is now a proper card (border/radius/panel bg) with
+   equal-width Start/Stop; footer = signed-in user row + compact controls
+   row (theme · access token · live status).
+5. **v2.4.2 — engine status pill in the top-right corner.** The dashboard's
+   bulky Engine card (uptime/heartbeat/gateway KV dump — "feels messy") is
+   gone; the dashboard is tiles-only. Engine state lives in a compact pill
+   in the topbar actions (dot + "engine running · N in-flight"), fed by the
+   existing 5 s poll, visible on every view; the sidebar ENGINE panel stays
+   as the Start/Stop control surface.
+
+All rounds: verified in real Chrome via CDP before commit, Cypress 19/19,
+12/12 `python -m tests.<suite>` suites (test_discover added), `node --check`
+clean, fresh ad-hoc verification scripts run + deleted (0 strays in TEMP
+root), worktree clean at HEAD == origin/main.
 
 ### 2026-08-02 — fourth sitting: 7 UX/feature items from the user live-test
 

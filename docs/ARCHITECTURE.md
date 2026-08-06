@@ -129,7 +129,7 @@ restarts and are never auto-requeued.
 | CLI | `cli.py` | Queue tasks, inspect state, approve/reject. |
 | Daemon | `loopeng/daemon.py` | Outer engine: heartbeat, discovery, bounded dispatch, graceful shutdown. |
 | TaskRunner | `loopeng/loop.py` | Inner pipeline, gate orchestration, fix loops, milestone emission. |
-| Discovery | `loopeng/discover.py` | `DiscoverySource` interface + queue implementation. Seam for future sources (schedules, webhooks, issue trackers). |
+| Discovery | `loopeng/discover.py` | `DiscoverySource` interface + `QueueSource` (human-submitted tasks) + `GitHubIssuesSource` (opt-in via `LOOPER_GH_ISSUES_REPO`: open issues become `gh-<n>` tasks, PRs skipped, deduped by the state DB). Chained in the daemon heartbeat with per-source failure isolation. |
 | Memory | `loopeng/memory.py` | Bounded per-project notes; fed into the leader's planning prompt. |
 | State | `loopeng/state.py` | SQLite task store + human-readable `STATE.md` mirror. |
 | Gateway | `loopeng/gateway/` | The only place models are called. `Gateway` ABC + OpenAI-compatible HTTP client. |
@@ -247,13 +247,18 @@ See [`config/projects/project4.yaml.example`](../config/projects/project4.yaml.e
 
 Stated plainly so nobody is surprised:
 
-- **No autonomous task generation.** `DiscoverySource` exists, but the engine
-  will not invent its own work — an opt-in decision to avoid runaway loops.
-- **No web console.** Management is CLI plus files.
+- **No autonomous task generation — except opt-in external sources.** The
+  engine will not invent its own work, but `LOOPER_GH_ISSUES_REPO` turns open
+  GitHub issues into tasks (an explicit, gated opt-in; the queue itself stays
+  human-driven).
+- **No web console.** Management is CLI plus files. — **SUPERSEDED:** the web
+  console (FastAPI + SPA, sign-in auth, task/approve/monitor/CEO/graph views)
+  is the primary management surface since Milestone C (2026-08-01).
 - **No ETA/progress estimation.** Completion is signalled by notification, not
   predicted in advance.
-- **Whole-file edits only.** Workers re-emit complete files rather than patches,
-  so very large files are context-expensive. Fine for typical source files.
+- **Whole-file edits only.** — **SUPERSEDED:** workers may use ```edit:path
+  blocks (### REPLACE / ### WITH) for surgical changes; whole files are still
+  required for creation and substantial rewrites.
 - **Single-repo per project.** A project targets one repository; multi-repo
   changes need one project per repository.
 
