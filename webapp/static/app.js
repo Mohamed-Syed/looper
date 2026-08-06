@@ -133,6 +133,11 @@ function toggleTheme() {
 
 // ---- modal ----------------------------------------------------------------
 let taskModalTimer = null;
+// Monotonic guard for async modal fills: showTask/drilldown open the modal
+// immediately and fill it later; if the user opens another modal in between,
+// the stale fill must not clobber the newer one (seq check before every write).
+let modalSeq = 0;
+
 function openModal(html) {
   $("#modalBox").innerHTML = html;
   $("#modal").classList.remove("hidden");
@@ -283,6 +288,7 @@ const TILE_STATUS_FILTER = {
 };
 async function drilldown(tile) {
   const label = TILE_LABELS[tile] || tile;
+  const seq = ++modalSeq;
   const q = rangeQuery();
   // Open the modal IMMEDIATELY (the old popup behaviour) so the click always
   // responds, then fill in the task list once the (fast) data arrives.
@@ -302,6 +308,7 @@ async function drilldown(tile) {
     const viewAllBtn = `<div style="margin-top:14px;display:flex;justify-content:flex-end">
       <button class="btn btn-ghost btn-sm" data-drill-view="${tile}" data-view-all>Open in Tasks view →</button>
     </div>`;
+    if (seq !== modalSeq) return;  // a newer modal opened meanwhile — don't clobber
     $("#modalBox").innerHTML = `
       <button class="modal-close" onclick="closeLooperModal()">×</button>
       <h2>${label} <span class="muted" style="font-size:13px">(${rows.length})</span></h2>
@@ -311,8 +318,10 @@ async function drilldown(tile) {
       ${viewAllBtn}`;
     bindTaskActions($("#modalBox"));
   } catch (e) {
+    if (seq !== modalSeq) return;
     const modalBox = $("#modalBox");
-    if (modalBox) modalBox.innerHTML = `<div class="empty"><div class="big">⚠</div>${esc(friendlyError(e))}</div>`;
+    if (modalBox) modalBox.innerHTML = `<button class="modal-close" onclick="closeLooperModal()">×</button>
+      <div class="empty"><div class="big">⚠</div>${esc(friendlyError(e))}</div>`;
   }
 }
 
@@ -503,7 +512,14 @@ views.tasks = async () => {
   const statuses = ["", "pending", "checkout", "planning", "working", "verifying",
     "securing", "reviewing", "awaiting_approval", "approved", "publishing",
     "published", "needs_input", "failed", "blocked"];
-  const statOpts = statuses.map((s) => `<option value="${s}" ${state.filterStatus === s ? "selected" : ""}>${s || "All statuses"}</option>`).join("");
+  // A tile drilldown sets a comma-separated group (e.g. the waiting tile →
+  // "pending,awaiting_approval,approved,needs_input"); a single select can't
+  // show a set, so reflect the first member and let the banner/list show the
+  // real filter rather than lying with "All statuses".
+  const fList = (state.filterStatus || "").split(",").filter(Boolean);
+  const shown = fList.length ? fList[0] : state.filterStatus;
+  const sel = (s) => (s === shown ? "selected" : "");
+  const statOpts = statuses.map((s) => `<option value="${s}" ${sel(s)}>${s || "All statuses"}</option>`).join("");
   const rows = tasks.length ? tasks.map(taskRowFull).join("") :
     `<tr><td colspan="7" class="muted">No matching tasks.</td></tr>`;
   return `
@@ -870,20 +886,23 @@ function stopMonitor() { clearInterval(monitorTimer); monitorTimer = null; }
 // filled once the detail fetches land (previously the modal opened only
 // after ~7 sequential fetches, freezing the UI during any latency).
 async function showTask(id) {
+  const seq = ++modalSeq;
   openModal(`
     <button class="modal-close" onclick="closeLooperModal()">×</button>
     <h2>Task <span class="mono">${esc(id.slice(0, 8))}</span> <span class="muted" style="font-size:13px">…</span></h2>
     <div class="muted" style="margin-top:16px;padding:24px;text-align:center">Loading task…</div>`);
   bindTaskActions($("#modalBox"));
   try {
-    await showTaskBody(id);
+    await showTaskBody(id, seq);
   } catch (e) {
+    if (seq !== modalSeq) return;  // a newer modal opened meanwhile
     const box = $("#modalBox");
-    if (box) box.innerHTML = `<div class="empty"><div class="big">⚠</div>${esc(friendlyError(e))}</div>`;
+    if (box) box.innerHTML = `<button class="modal-close" onclick="closeLooperModal()">×</button>
+      <div class="empty"><div class="big">⚠</div>${esc(friendlyError(e))}</div>`;
   }
 }
 
-async function showTaskBody(id) {
+async function showTaskBody(id, seq) {
   const t = await api.get(`/api/tasks/${id}`);
   let outputsHtml = "";
   try {
@@ -952,6 +971,7 @@ async function showTaskBody(id) {
     <div class="hint" style="font-size:12px; margin-top:6px">▶ Preview unavailable — ${esc(preview.reason)}</div>` : "";
 
   // Fill the already-open modal (opened by showTask with a loading state).
+  if (seq !== modalSeq) return;  // a newer modal opened meanwhile — don't clobber
   $("#modalBox").innerHTML = `
     <button class="modal-close" onclick="closeLooperModal()">×</button>
     <h2>Task ${esc(t.display_id || t.id)}</h2>
@@ -988,8 +1008,11 @@ async function showTaskBody(id) {
 
   clearInterval(taskModalTimer); taskModalTimer = null;
   const TERMINAL = ["published", "failed", "blocked"];
-  if (!TERMINAL.includes(t.status)) {
+  const modalHidden = () => $("#modal").classList.contains("hidden");
+  if (!TERMINAL.includes(t.status) && seq === modalSeq && !modalHidden()) {
     taskModalTimer = setInterval(async () => {
+      // Never poll a hidden modal (closed mid-fetch, or a newer modal open).
+      if (modalHidden()) { clearInterval(taskModalTimer); taskModalTimer = null; return; }
       try {
         const t2 = await api.get(`/api/tasks/${id}`);
         if (TERMINAL.includes(t2.status)) { clearInterval(taskModalTimer); taskModalTimer = null; }

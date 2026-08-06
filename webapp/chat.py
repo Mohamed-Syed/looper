@@ -300,6 +300,16 @@ async def ask(cfg, task, question: str) -> str:
                 msgs.append({"role": role, "content": content})
         msgs.append({"role": "user", "content": question})
 
+        # Persist the user's message BEFORE the gateway call: if the model is
+        # unreachable, the bubble must still be in the thread (answer_task has
+        # already applied the answer to the task; a thread that silently lost
+        # the message would look empty/confusing on reopen). The assistant
+        # reply is appended after the call as before.
+        hist = read_chat(cfg, task.id)
+        hist.append({"role": "user", "content": question, "ts": time.time()})
+        _task_chat_file(task.id).write_text(
+            json.dumps(hist[-500:], indent=2, ensure_ascii=False), encoding="utf-8")
+
         # Prefer the full-history call. Fall back to the older single-turn
         # `complete()` for any gateway that predates chat_raw (and for test
         # doubles that only implement complete) — a missing capability should
@@ -312,7 +322,6 @@ async def ask(cfg, task, question: str) -> str:
         if not reply:
             reply = "(the leader returned an empty reply)"
         hist = read_chat(cfg, task.id)
-        hist.append({"role": "user", "content": question, "ts": time.time()})
         hist.append({"role": "assistant", "content": reply,
                      "ts": time.time(), "model": model})
         _task_chat_file(task.id).write_text(
