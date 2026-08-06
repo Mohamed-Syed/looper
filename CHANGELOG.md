@@ -4,6 +4,37 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.3.0] — 2026-08-06
+
+### Added
+- **Sign-in page fronts the console** (username + password):
+  - A branded sign-in page at `/login` — gradient background, the Looper
+    mark, username/password fields, show-error handling, loading state,
+    theme toggle, password-manager-friendly. Unauthenticated visits to `/`
+    bounce here; every `/api/*` call requires a session.
+  - Sessions: signed HMAC cookie (12h, httponly, samesite=lax) issued by
+    `POST /api/auth/login`; `/api/auth/me`, `/api/auth/logout`.
+  - Credentials: `LOOPER_USERNAME` / `LOOPER_PASSWORD` in `.env`; without
+    them a random password is generated on first start and written to
+    `data/.admin-password` (gitignored). `LOOPER_SECRET` persists the
+    cookie-signing secret; `LOOPER_AUTH_DISABLED=1` restores the
+    zero-friction local-dev mode.
+  - The old `WEB_AUTH_TOKEN` bearer gate still works for programmatic
+    clients (Authorization header or `?token=` on the WebSocket), and the
+    WebSocket feed now also accepts the session cookie.
+  - Console sidebar: signed-in operator row (👤 username + Sign out).
+  - Regression guard: with only password auth configured (no bearer token),
+    the gate stays enforced — the old "unset token = open" semantics cannot
+    leak through.
+
+### Changed
+- `test_webapp_auth` reworked to cover the full session flow (login,
+  wrong credentials, me, logout, token compat, WS, password-only mode);
+  other webapp suites opt out via `LOOPER_AUTH_DISABLED=1`.
+- Cypress: global sign-in hook (real login endpoint) + a dedicated
+  `auth.cy.js` spec driving the login PAGE end-to-end (redirect, wrong
+  credentials, sign-in, sign-out) — 19 tests across 7 specs.
+
 ## [v2.2.2] — 2026-08-06
 
 ### Changed

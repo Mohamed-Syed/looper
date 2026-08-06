@@ -60,6 +60,10 @@
           <button id="engineStop" class="btn btn-ghost btn-sm" disabled>Stop</button>
         </div>
         <div class="sidebar-foot">
+          <div id="userRow" class="user-row hidden">
+            <span class="user-name" title="Signed-in operator">👤 <span id="userName"></span></span>
+            <button id="signOut" class="btn btn-ghost btn-sm" title="Sign out">Sign out</button>
+          </div>
           <button id="themeToggle" class="theme-toggle" title="Toggle light / dark">
             <span class="theme-icon">🌙</span><span class="theme-label">Dark</span>
           </button>
@@ -93,6 +97,6 @@
 
   <script src="/vis-network.min.js"></script>
   <script src="/apexcharts.min.js"></script>
-  <script type="module" src="/app.js?v=20260806l"></script>
+  <script type="module" src="/app.js?v=20260806m"></script>
 </body>
 </html>

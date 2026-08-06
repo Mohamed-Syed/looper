@@ -13,10 +13,11 @@ REM  NOTE: the engine (autonomous daemon) does NOT auto-start with
 REM  the console — hit Start in the UI (or POST /api/engine/start)
 REM  after a console restart.
 REM
-REM  SECURITY: binding 0.0.0.0 makes the console reachable from other
-REM  devices on your network. Looper has NO built-in auth, so only do
-REM  this on a network you trust. To keep it laptop-only, run:
-REM     python -m webapp   (binds 127.0.0.1 only)
+REM  SECURITY: the console is fronted by a sign-in page (username +
+REM  password). Credentials come from LOOPER_USERNAME / LOOPER_PASSWORD
+REM  in .env; without them a random password is generated on first start
+REM  and written to data/.admin-password. Set LOOPER_AUTH_DISABLED=1 only
+REM  for a trusted local-only setup.
 REM ============================================================
 cd /d "%~dp0"
 

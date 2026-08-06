@@ -56,6 +56,8 @@ const api = {
 };
 async function err(r) {
   if (r.status === 401) {
+    // session expired (no token configured) — the sign-in page is the door
+    if (!getAuthToken()) { window.location.href = "/login"; }
     return new Error("Unauthorized — this server requires an access token. Click 🔑 Access token in the sidebar and enter it.");
   }
   let d = ""; try { d = (await r.json()).detail; } catch { d = r.statusText; }
@@ -1925,8 +1927,25 @@ let renderTimer = null;
 function debouncedRender() { clearTimeout(renderTimer); renderTimer = setTimeout(render, 700); }
 
 // ---- boot -----------------------------------------------------------------
+async function initAuth() {
+  try {
+    const me = await api.get("/api/auth/me");
+    const row = $("#userRow");
+    if (row && me && me.authenticated) {
+      $("#userName").textContent = me.username || "admin";
+      row.classList.remove("hidden");
+    }
+  } catch { /* not signed in — the server bounces us to /login anyway */ }
+  const out = $("#signOut");
+  if (out) out.addEventListener("click", async () => {
+    try { await api.post("/api/auth/logout"); } catch {}
+    window.location.href = "/login";
+  });
+}
+
 (async function boot() {
   applyTheme(localStorage.getItem("looper-theme") || "dark");
+  initAuth();
   try { state.projects = await api.get("/api/projects"); } catch { state.projects = []; }
   try { state.models = await api.get("/api/models"); } catch { state.models = []; }
   try { state.loops = await api.get("/api/loops"); } catch { state.loops = []; }

@@ -24,8 +24,10 @@ Every CLI capability is here, plus live streaming:
 from __future__ import annotations
 
 import asyncio
+import hmac
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect, UploadFile, File
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from loopeng.providers import ASSISTANT_LEADER_ALIAS, CEO_LEADER_ALIAS
@@ -34,6 +36,47 @@ from . import ceo, config_writer, services, shell, voice
 from .events import bus
 
 router = APIRouter(prefix="/api")
+
+
+class LoginBody(BaseModel):
+    username: str
+    password: str
+
+
+# ---- auth: sign-in / sign-out / who-am-I ------------------------------------
+@router.post("/auth/login")
+def auth_login(body: LoginBody, response: Response):
+    """Verify username + password (constant-time) and issue the session
+    cookie. Open to everyone — it IS the door."""
+    from .server import (_AUTH_DISABLED, _AUTH_PASSWORD, _AUTH_USERNAME,
+                         _SESSION_COOKIE, _SESSION_TTL, _sign_session)
+    if _AUTH_DISABLED:
+        return {"ok": True, "username": "local", "disabled": True}
+    user_ok = hmac.compare_digest(body.username, _AUTH_USERNAME)
+    pass_ok = hmac.compare_digest(body.password, _AUTH_PASSWORD)
+    if not (user_ok and pass_ok):
+        raise HTTPException(401, "Invalid username or password.")
+    response.set_cookie(_SESSION_COOKIE, _sign_session(_AUTH_USERNAME),
+                        httponly=True, samesite="lax", max_age=_SESSION_TTL)
+    return {"ok": True, "username": _AUTH_USERNAME}
+
+
+@router.post("/auth/logout")
+def auth_logout(response: Response):
+    from .server import _SESSION_COOKIE
+    response.delete_cookie(_SESSION_COOKIE)
+    return {"ok": True}
+
+
+@router.get("/auth/me")
+def auth_me(request: Request):
+    from .server import _AUTH_DISABLED, _session_user
+    if _AUTH_DISABLED:
+        return {"authenticated": True, "username": "local", "disabled": True}
+    user = _session_user(request.cookies)
+    if user is None:
+        raise HTTPException(401, "Not signed in.")
+    return {"authenticated": True, "username": user}
 
 
 class SubmitBody(BaseModel):
@@ -652,12 +695,12 @@ async def engine_stop(request: Request):
 @router.websocket("/ws")
 async def ws(websocket: WebSocket):
     # WebSocket handshakes bypass HTTP middleware entirely in Starlette, so
-    # the same WEB_AUTH_TOKEN gate enforced on /api/* by _AuthMiddleware must
-    # be checked again here. Browsers' native WebSocket API cannot set custom
-    # headers, so the token also arrives as a query param; the Authorization
-    # header is honored too for non-browser clients (tests, curl, a proxy).
-    from .server import _token_ok  # local import: avoids a server<->api cycle
-    if not _token_ok(websocket):
+    # the same auth gate enforced on /api/* by _AuthMiddleware must be
+    # checked again here: a valid session cookie (browser) or bearer token
+    # (Authorization header, or ?token= since browsers' native WebSocket API
+    # cannot set custom headers on the handshake).
+    from .server import _authed  # local import: avoids a server<->api cycle
+    if _authed(websocket) is None:
         await websocket.close(code=4401)  # 4401: private-use "unauthorized"
         return
     await websocket.accept()

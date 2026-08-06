@@ -1,19 +1,17 @@
-"""Offline test for the web console's opt-in WEB_AUTH_TOKEN gate.
+"""Offline test for the web console's sign-in gate (username + password).
 
-Found during a security audit: the console shipped with zero authentication on
-every endpoint (including delete/rerun/engine-stop/GitHub-publishing), and the
-example Docker Compose file published the port on ALL host interfaces
-(`"8080:8080"`, not loopback-only) — on any machine with an exposed network
-interface, that combination would let anyone on the network trigger real
-GitHub pull requests through the configured token, authenticating as no one.
+The console ships with a real login page. Unless LOOPER_AUTH_DISABLED=1:
 
-Fixed: an opt-in `WEB_AUTH_TOKEN` env var gates every `/api/*` HTTP call
-(server.py's `_AuthMiddleware`) and the WebSocket feed (checked separately,
-since WebSocket handshakes bypass Starlette's HTTP middleware entirely). This
-test proves both halves. It MUST run in its own process: `_AUTH_TOKEN` is read
-from the environment at module-import time in server.py, so the env var has to
-be set before `webapp.server` is imported for the first time — exactly the
-pattern this file follows (matching every other test's LOOP_HOME setup).
+  * every /api/* call needs a valid session cookie (issued by POST
+    /api/auth/login) OR a valid WEB_AUTH_TOKEN bearer (programmatic clients);
+  * browser pages redirect to /login when no session is present;
+  * the WebSocket feed enforces the same auth (cookie or ?token=), since WS
+    handshakes bypass Starlette's HTTP middleware entirely.
+
+This test proves all of it. It MUST run in its own process: the auth
+constants are read from the environment at module-import time in server.py,
+so the env vars have to be set before `webapp.server` is imported for the
+first time — exactly the pattern this file follows.
 
 Run: python -m tests.test_webapp_auth
 """
@@ -29,8 +27,13 @@ _TMP = tempfile.mkdtemp(prefix="loop_web_auth_test_")
 os.environ["LOOP_HOME"] = _TMP
 os.environ.setdefault("LOOP_CONFIG_DIR",
                       str(Path(__file__).resolve().parent.parent / "config"))
+_USER = "admin"
+_PASS = "s3cret-password-for-tests"  # nosec B105 - test fixture
 _TOKEN = "test-only-token-not-a-real-secret"  # nosec B105 - test fixture
+os.environ["LOOPER_USERNAME"] = _USER
+os.environ["LOOPER_PASSWORD"] = _PASS
 os.environ["WEB_AUTH_TOKEN"] = _TOKEN
+# deliberately NOT setting LOOPER_AUTH_DISABLED — this suite tests the gate
 
 FAILURES: list[str] = []
 
@@ -51,31 +54,35 @@ def main() -> int:
               "(pip install -r requirements-web.txt)")
         return 0
 
-    from webapp.server import _AUTH_TOKEN, create_app
+    from webapp.server import _AUTH_PASSWORD, _AUTH_USERNAME, create_app
 
-    check("server picked up WEB_AUTH_TOKEN from the environment",
-          _AUTH_TOKEN == _TOKEN)
+    check("server picked up LOOPER_USERNAME/LOOPER_PASSWORD from the env",
+          _AUTH_USERNAME == _USER and _AUTH_PASSWORD == _PASS)
 
     app = create_app()
     with TestClient(app) as client:
         print("\nHTTP — unauthenticated requests are rejected")
         r = client.get("/api/projects")
-        check("no Authorization header -> 401", r.status_code == 401, r.status_code)
+        check("no session, no token -> 401", r.status_code == 401, r.status_code)
 
+        print("\nBearer token — programmatic clients (before any session)")
         r = client.get("/api/projects",
                        headers={"Authorization": "Bearer wrong-token"})
         check("wrong token -> 401", r.status_code == 401, r.status_code)
-
         r = client.get("/api/projects",
                        headers={"Authorization": f"Bearer {_TOKEN}"})
         check("correct token -> 200", r.status_code == 200, r.status_code)
         check("response is the real project list", len(r.json()) >= 3)
 
-        print("\nHTTP — endpoints outside /api stay open (no capability there)")
-        check("/healthz needs no token",
+        print("\nPages — the sign-in page fronts the console")
+        check("/login serves the sign-in page",
+              client.get("/login").status_code == 200)
+        check("unauthenticated / bounces to /login",
+              client.get("/", follow_redirects=False).status_code == 302)
+        check("/healthz stays open",
               client.get("/healthz").status_code == 200)
 
-        print("\nWebSocket — the handshake enforces the same token")
+        print("\nWebSocket — the handshake enforces the same auth")
         # Starlette's WebSocketDisconnect on connect surfaces as a raised
         # exception, not a return value, from TestClient.websocket_connect.
         rejected = False
@@ -84,7 +91,7 @@ def main() -> int:
                 pass
         except Exception:
             rejected = True
-        check("no token in the WS handshake -> connection refused", rejected)
+        check("no auth in the WS handshake -> connection refused", rejected)
 
         from loopeng.observability import trace
         seen = False
@@ -103,16 +110,70 @@ def main() -> int:
             check("correct token in the WS handshake -> connects and streams",
                   seen)
 
+        print("\nSign-in — the session flow")
+        r = client.post("/api/auth/login",
+                        json={"username": _USER, "password": "wrong-pass"})
+        check("wrong password -> 401", r.status_code == 401, r.status_code)
+
+        r = client.post("/api/auth/login",
+                        json={"username": "nobody", "password": _PASS})
+        check("wrong username -> 401", r.status_code == 401, r.status_code)
+
+        r = client.post("/api/auth/login",
+                        json={"username": _USER, "password": _PASS})
+        check("correct credentials -> 200 + session cookie",
+              r.status_code == 200 and "looper_session" in r.cookies,
+              r.status_code)
+        session = r.cookies.get("looper_session")
+        check("session cookie carries a signed payload",
+              bool(session) and len(session.split("|")) == 3)
+
+        r = client.get("/api/auth/me")
+        check("/api/auth/me reports the signed-in username",
+              r.status_code == 200 and r.json().get("username") == _USER,
+              r.status_code)
+
+        r = client.get("/api/projects")
+        check("session cookie unlocks /api/*", r.status_code == 200, r.status_code)
+
+        print("\nSign-out — the session dies")
+        r = client.post("/api/auth/logout")
+        check("logout -> 200", r.status_code == 200, r.status_code)
+        r = client.get("/api/projects")
+        check("after logout -> 401 again", r.status_code == 401, r.status_code)
+
+        print("\nPassword-only mode — no WEB_AUTH_TOKEN configured")
+        # The old opt-in semantics made an UNSET bearer token mean "open".
+        # In password mode that must NOT open the gate — the regression that
+        # would leave the console wide open when only login is configured.
+        import webapp.server as _srv
+        _saved_token = _srv._AUTH_TOKEN
+        _srv._AUTH_TOKEN = ""
+        client.cookies.clear()
+        r = client.get("/api/projects")
+        check("no session, no token -> 401 (password mode)",
+              r.status_code == 401, r.status_code)
+        r = client.get("/", follow_redirects=False)
+        check("/ bounces to /login (password mode)",
+              r.status_code == 302, r.status_code)
+        r = client.post("/api/auth/login",
+                        json={"username": _USER, "password": _PASS})
+        check("login still works (password mode)", r.status_code == 200,
+              r.status_code)
+        r = client.get("/api/projects")
+        check("session unlocks /api/* (password mode)",
+              r.status_code == 200, r.status_code)
+        _srv._AUTH_TOKEN = _saved_token
+
     print()
     if FAILURES:
         print(f"FAILED ({len(FAILURES)}):")
         for f in FAILURES:
             print("  -", f)
         return 1
-    print("WEBAPP AUTH TEST OK — /api/* and the WebSocket both enforce "
-          "WEB_AUTH_TOKEN when it is set.")
+    print("WEBAPP AUTH TEST OK — sign-in page, session cookie, bearer token "
+          "and the WebSocket feed all enforce the gate.")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

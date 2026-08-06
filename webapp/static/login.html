@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in — Looper</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='64' y2='64'><stop offset='0' stop-color='%237928ca'/><stop offset='100%' stop-color='%23ff0080'/></linearGradient></defs><circle cx='32' cy='32' r='26' fill='none' stroke='url(%23g)' stroke-width='6'/><path d='M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z' transform='translate(17.96 17.96) scale(1.17)' fill='url(%23g)'/></svg>" />
+  <style>
+    /* the sign-in page stands on the same design tokens as the console */
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+    .login-bg {
+      position: fixed; inset: 0; z-index: -1; overflow: hidden;
+      background:
+        radial-gradient(600px 400px at 12% 18%, rgba(121, 40, 202, 0.28), transparent 65%),
+        radial-gradient(700px 500px at 88% 82%, rgba(255, 0, 128, 0.20), transparent 65%),
+        var(--bg);
+    }
+    .login-bg::before, .login-bg::after {
+      content: ""; position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.5;
+    }
+    .login-bg::before { width: 320px; height: 320px; top: -80px; right: 8%; background: rgba(203, 12, 159, 0.35); animation: loginDrift 16s ease-in-out infinite alternate; }
+    .login-bg::after { width: 260px; height: 260px; bottom: -60px; left: 6%; background: rgba(33, 82, 255, 0.30); animation: loginDrift 20s ease-in-out infinite alternate-reverse; }
+    @keyframes loginDrift { from { transform: translate(0, 0) scale(1); } to { transform: translate(40px, -30px) scale(1.12); } }
+    .login-card {
+      width: min(400px, calc(100vw - 40px)); padding: 38px 36px 30px;
+      background: var(--panel-solid); border: 1px solid var(--border-hi);
+      border-radius: 20px; box-shadow: var(--shadow), 0 24px 70px rgba(8, 10, 24, 0.55);
+      animation: loginIn 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes loginIn { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+    .login-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+    .login-brand .brand-mark { width: 46px; height: 46px; }
+    .login-title { font-size: 22px; font-weight: 800; letter-spacing: -0.4px; }
+    .login-sub { font-size: 11px; letter-spacing: 1.8px; color: var(--text-dim); margin-top: 3px; }
+    .login-field { margin-bottom: 16px; }
+    .login-field label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 7px; font-weight: 600; letter-spacing: 0.3px; }
+    .login-input {
+      width: 100%; padding: 12px 14px; font: inherit; font-size: 14px;
+      background: var(--panel-hi); color: var(--text);
+      border: 1px solid var(--border); border-radius: 11px; outline: none;
+      transition: border-color var(--transition), box-shadow var(--transition);
+      box-sizing: border-box;
+    }
+    .login-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(203, 12, 159, 0.18); }
+    .login-err {
+      display: none; margin: 0 0 14px; padding: 9px 12px; font-size: 13px;
+      color: var(--err); background: rgba(234, 6, 6, 0.10);
+      border: 1px solid rgba(234, 6, 6, 0.35); border-radius: 10px;
+    }
+    .login-err.show { display: block; animation: loginIn 0.25s ease; }
+    .login-btn {
+      width: 100%; padding: 13px; font: inherit; font-size: 14px; font-weight: 700;
+      color: #fff; background: var(--grad); border: none; border-radius: 11px;
+      cursor: pointer; transition: filter var(--transition), transform 0.1s ease;
+      box-shadow: 0 10px 26px rgba(203, 12, 159, 0.35);
+    }
+    .login-btn:hover { filter: brightness(1.08); }
+    .login-btn:active { transform: scale(0.985); }
+    .login-btn:disabled { opacity: 0.6; cursor: wait; }
+    .login-foot { margin-top: 18px; font-size: 11.5px; color: var(--text-faint); text-align: center; line-height: 1.55; }
+    .login-foot code { font-family: "JetBrains Mono", monospace; font-size: 10.5px; color: var(--text-dim); }
+    .login-theme { position: fixed; top: 18px; right: 18px; background: var(--panel-solid);
+      border: 1px solid var(--border); color: var(--text-dim); border-radius: 10px;
+      padding: 7px 11px; font-size: 13px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="login-bg"></div>
+  <button class="login-theme" id="themeBtn" title="Toggle light/dark theme">🌓</button>
+
+  <main class="login-card" role="main">
+    <div class="login-brand">
+      <span class="brand-mark" title="Looper — autonomous engineering">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="brandGrad" x1="0" y1="0" x2="64" y2="64">
+              <stop offset="0%" stop-color="#7928ca" />
+              <stop offset="100%" stop-color="#ff0080" />
+            </linearGradient>
+          </defs>
+          <circle cx="32" cy="32" r="26" fill="none" stroke="url(#brandGrad)"
+            stroke-width="5.5" stroke-linecap="round" />
+          <g class="brand-loop">
+            <path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"
+              transform="translate(17.96 17.96) scale(1.17)" fill="url(#brandGrad)" />
+          </g>
+        </svg>
+      </span>
+      <div>
+        <div class="login-title">Looper</div>
+        <div class="login-sub">AUTONOMOUS ENGINEERING</div>
+      </div>
+    </div>
+
+    <div class="login-err" id="err" role="alert"></div>
+
+    <form id="form" autocomplete="on">
+      <div class="login-field">
+        <label for="username">Username</label>
+        <input class="login-input" id="username" name="username" type="text"
+          autocomplete="username" autofocus required spellcheck="false" />
+      </div>
+      <div class="login-field">
+        <label for="password">Password</label>
+        <input class="login-input" id="password" name="password" type="password"
+          autocomplete="current-password" required />
+      </div>
+      <button class="login-btn" id="submit" type="submit">Sign in</button>
+    </form>
+
+    <div class="login-foot">
+      Credentials come from <code>LOOPER_USERNAME</code> / <code>LOOPER_PASSWORD</code>.
+      On first start without a configured password, one is generated and saved to
+      <code>data/.admin-password</code>.
+    </div>
+  </main>
+
+  <script>
+    // theme follows the console's stored preference
+    (function () {
+      try {
+        var t = localStorage.getItem("looper-theme");
+        if (t) document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+      document.getElementById("themeBtn").addEventListener("click", function () {
+        var cur = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", cur);
+        try { localStorage.setItem("looper-theme", cur); } catch (e) {}
+      });
+    })();
+
+    var form = document.getElementById("form");
+    var err = document.getElementById("err");
+    var btn = document.getElementById("submit");
+
+    function showErr(msg) {
+      err.textContent = msg;
+      err.classList.add("show");
+      btn.disabled = false;
+    }
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var user = document.getElementById("username").value.trim();
+      var pass = document.getElementById("password").value;
+      if (!user || !pass) { showErr("Enter both username and password."); return; }
+      err.classList.remove("show");
+      btn.disabled = true;
+      btn.textContent = "Signing in…";
+      try {
+        var r = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: user, password: pass }),
+        });
+        var data = await r.json().catch(function () { return {}; });
+        if (!r.ok) { showErr(data.detail || "Sign-in failed."); btn.textContent = "Sign in"; return; }
+        // success: the session cookie is set — go to the console
+        window.location.href = "/";
+      } catch (ex) {
+        showErr("Could not reach the console. Is it running?");
+        btn.textContent = "Sign in";
+      }
+    });
+  </script>
+</body>
+</html>

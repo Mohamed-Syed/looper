@@ -16,6 +16,10 @@ _TMP = tempfile.mkdtemp(prefix="loop_web_test_")
 os.environ["LOOP_HOME"] = _TMP
 os.environ.setdefault("LOOP_CONFIG_DIR",
                       str(Path(__file__).resolve().parent.parent / "config"))
+# This suite exercises the app, not the sign-in gate — auth is covered by
+# test_webapp_auth.py. Disable it here so every /api call in this suite
+# succeeds without a session.
+os.environ["LOOPER_AUTH_DISABLED"] = "1"
 
 
 def main() -> int:
