@@ -2696,9 +2696,44 @@ openrouter.ai/settings/credits or refresh DEEPSEEK_API_KEY in .env +
 recreate the gateway. Host .env keys remain stale vs the container's baked
 keys.
 
-**State:** Cypress 15/15 green; 12/12 Python suites green; node --check
-clean; bandit High 0. Task #10000003 requeued through the fixed stack
-(planning/build/verify all exercised live with real model calls).
+### 2026-08-06 — REVIEW-FIX SITTING (CodeRabbit fan-out follow-up, v2.1.3)
+
+The 3-reviewer fan-out results landed after the E2E sitting. Every actionable
+finding was addressed (all HIGH/MEDIUM; LOWs fixed where cheap):
+
+1. **retry_policy schema (HIGH, all 3 reviewers)** — already corrected to
+   `<Exception>Retries` in the E2E sitting and verified in-container; this
+   round split timeout ownership: gateway `TimeoutErrorRetries: 0`,
+   client `timeout_s: 420` (> per-model 300 so one fallback hop fits),
+   client `max_retries: 1` with backoff.
+2. **showTask froze UI behind ~7 sequential fetches (reviewer-2 bottom
+   line)** — modal now opens instantly with a loading state; body filled
+   in place.
+3. **Answer endpoint race + lost-answer (reviewer-1 #4/#5)** —
+   `Store.answer()` makes the needs_input→resumed transition atomic
+   (duplicate/concurrent answers → 409 "already resumed"); ask_leader now
+   resumes BEFORE requesting the model reply, so a gateway outage can't
+   swallow the user's answer.
+4. **Gateway client retry hygiene (reviewer-3 #9)** — permanent 4xx never
+   retried (fail in seconds), transient errors get exponential backoff +
+   jitter; `complete()` traces finish_reason (truncated output visible).
+5. **compose env gap (reviewer-3 #4, HIGH)** — deploy/docker-compose*.yml
+   now forward OPENROUTER/DEEPSEEK/MOONSHOT/ZHIPU/DASHSCOPE/HF/BAICHUAN/
+   MINIMAX/STEPFUN keys; the documented --force-recreate recovery no longer
+   boots a keyless gateway.
+6. **New offline regression guards (reviewer-3 #8)** — tests/test_config.py
+   locks max_tokens<=8192, timeout hierarchy (per-model ≤ client), retry
+   schema, first-fallback-differs-from-primary. 11 Python suites green.
+7. **Frontend hygiene (reviewer-1 #9 / reviewer-2 #6/#7/#9)** — esc() on
+   loop labels/values + prototype-chain guard; tile drilldown filters now
+   match the server's groupings; dashboard fetches needs-attention once;
+   filter resets on dashboard nav; WS re-render skips while the form is
+   focused.
+8. **Docs corrected** — timeout numbers (300/420), suite counts (11 Python
+   modules + Cypress 15/15), engine-not-autostarted note in the launchers.
+
+**State:** 11/11 Python suites green, Cypress 15/15 green, node --check
+clean. Committed as v2.1.3 (not pushed).
 
 Rover done.
 
@@ -2708,24 +2743,25 @@ BEGIN CONTINUATION PROMPT
 Read docs/ENTERPRISE_PLAN_AUTONOMOUS_AI.md — it is the authoritative project
 record. You are now looper-lead.
 
-CURRENT STATE 2026-08-06 (post E2E+review sitting):
+CURRENT STATE 2026-08-06 (post v2.1.3 review-fix):
 - Working directory: C:\Users\USERNAME\Claude\Code\loop-engineering
-- Console: http://127.0.0.1:8080 (health 200, bind 0.0.0.0:8080)
+- Console: http://127.0.0.1:8080 (health 200, bind 0.0.0.0:8080).
+  NOTE: console restarts STOP the engine — restart via the Start button
+  or POST /api/engine/start (documented in start-console.* headers).
 - Gateway: Docker looper-gateway :4000 — V4 via OpenRouter with free-tier
-  fallback (hy3-worker) for graceful degradation; retry_policy corrected to
-  `<Exception>Retries` schema, retries=1 (fast-fail); per-model timeout 300,
-  webapp gateway timeout 360.
-- Cypress E2E suite added: `npm run test:e2e` — 15/15 green (includes real
-  CEO chat round-trip; requires funded providers for the paid tier).
-- 12/12 Python suites green (python -m tests.<suite>; never bare pytest),
-  node --check clean; WS backfill re-render storm fixed; ApexCharts vendored.
-- Committed locally (v2.1.2), NOT pushed.
+  fallback (hy3-worker); retry_policy `<Exception>Retries` (Timeout 0,
+  RateLimit 1), per-model timeout 300, client timeout_s 420 / max_retries 1
+  with backoff; permanent 4xx not retried client-side.
+- Cypress E2E: `npm run test:e2e` — 15/15 green (real CEO chat round-trip;
+  requires funded providers for the paid tier).
+- 11 Python suites green (incl. tests/test_config regression guards; run
+  via `python -m tests.<suite>` — never bare pytest), node --check clean.
+- Committed locally (v2.1.3), NOT pushed.
 - CRITICAL: OpenRouter credit balance nearly exhausted — big deepseek-v4-pro
-  requests 402. Top up openrouter.ai/settings/credits OR put a valid
-  DEEPSEEK_API_KEY in .env and recreate the gateway (docker compose up -d
-  --force-recreate). Host .env keys are stale; the container's baked keys
-  are the valid ones.
-- Task #10000003 requeued through the fixed stack (plan/build/verify live).
+  requests 402; small pro/flash + free tier still work. Top up
+  openrouter.ai/settings/credits OR put a valid DEEPSEEK_API_KEY in .env
+  and recreate the gateway (compose now forwards the keys).
+- Host .env keys are stale; the container's baked keys are the valid ones.
 
 CRITICAL BUG RESOLVED (late sitting, by Claude):
 The real reason the dashboard stat-tile popup never appeared was a CSS

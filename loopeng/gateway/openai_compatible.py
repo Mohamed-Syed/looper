@@ -7,7 +7,9 @@ stays a thin, stable adapter so the app never depends on a vendor SDK.
 
 from __future__ import annotations
 
+import asyncio
 import os
+import random
 
 import httpx
 
@@ -18,6 +20,24 @@ from .base import Gateway
 
 class GatewayError(RuntimeError):
     pass
+
+
+# 4xx statuses that are PERMANENT — retrying them just re-hammers a dead
+# config (bad key, unknown model, invalid payload). 429 (rate limit) and 5xx
+# are transient and worth one retry; the gateway's own retry policy already
+# covers its upstream, so the client must not multiply that.
+_NON_RETRYABLE_STATUS = {400, 401, 403, 404, 405, 422}
+
+
+def _retryable(exc: Exception) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
+        return exc.response.status_code not in _NON_RETRYABLE_STATUS
+    return True  # network errors / timeouts / transport issues: retry
+
+
+async def _backoff(attempt: int) -> None:
+    """Tiny exponential backoff + jitter so retries don't thundering-herd."""
+    await asyncio.sleep(0.25 * (2 ** attempt) + random.uniform(0, 0.25))
 
 
 class OpenAICompatibleGateway(Gateway):
@@ -51,11 +71,13 @@ class OpenAICompatibleGateway(Gateway):
                 # finishes. Prefer `content`, fall back to `reasoning_content`,
                 # then to an empty string so a reasoning model is usable as a
                 # leader/worker instead of crashing on `None`.
-                msg = data["choices"][0]["message"]
+                choice = data["choices"][0]
+                msg = choice["message"]
                 text = msg.get("content") or msg.get("reasoning_content") or ""
                 usage = data.get("usage", {})
                 trace("gateway.complete", model=model,
                       served_by=data.get("model", model),
+                      finish_reason=choice.get("finish_reason"),
                       prompt_tokens=usage.get("prompt_tokens"),
                       completion_tokens=usage.get("completion_tokens"))
                 return text
@@ -63,6 +85,10 @@ class OpenAICompatibleGateway(Gateway):
                 last_exc = exc
                 trace("gateway.error", model=model, attempt=attempt,
                       error=f"{type(exc).__name__}: {exc}")
+                if not _retryable(exc):
+                    break
+                if attempt < self._cfg.max_retries:
+                    await _backoff(attempt)
         raise GatewayError(
             f"gateway call for model '{model}' failed after "
             f"{self._cfg.max_retries + 1} attempts: {last_exc}")
@@ -115,6 +141,10 @@ class OpenAICompatibleGateway(Gateway):
                 last_exc = exc
                 trace("gateway.error", model=model, attempt=attempt,
                       error=f"{type(exc).__name__}: {exc}")
+                if not _retryable(exc):
+                    break
+                if attempt < self._cfg.max_retries:
+                    await _backoff(attempt)
         raise GatewayError(
             f"gateway tool-call for model '{model}' failed after "
             f"{self._cfg.max_retries + 1} attempts: {last_exc}")
@@ -141,6 +171,10 @@ class OpenAICompatibleGateway(Gateway):
                 last_exc = exc
                 trace("gateway.transcribe.error", model=model, attempt=attempt,
                       error=f"{type(exc).__name__}: {exc}")
+                if not _retryable(exc):
+                    break
+                if attempt < self._cfg.max_retries:
+                    await _backoff(attempt)
         raise GatewayError(
             f"transcription failed after {self._cfg.max_retries + 1} attempts: "
             f"{last_exc}")

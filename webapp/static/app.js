@@ -218,10 +218,9 @@ views.dashboard = async () => {
   }).join("");
 
   const eng = ov.engine || {};
-  const approvals = (await api.get("/api/tasks?status=awaiting_approval,needs_input")).filter(
-    (t) => t.status === "awaiting_approval");
-  const blocked = (await api.get("/api/tasks?status=awaiting_approval,needs_input")).filter(
-    (t) => t.status === "needs_input");
+  const both = (await api.get("/api/tasks?status=awaiting_approval,needs_input"));
+  const approvals = both.filter((t) => t.status === "awaiting_approval");
+  const blocked = both.filter((t) => t.status === "needs_input");
   const niCount = blocked.length;
   const niBanner = niCount ? `
     <div class="banner banner-warn">
@@ -276,9 +275,11 @@ const TILE_LABELS = {
 const TILE_STATUS_FILTER = {
   total: null,
   published: "published",
-  waiting: "needs_input",
+  // Match the server's tile groupings exactly (webapp/services.py overview)
+  // so "Open in Tasks view" shows the same tasks the drilldown modal listed.
+  waiting: "pending,awaiting_approval,approved,needs_input",
   in_flight: "checkout,planning,working,verifying,securing,reviewing,publishing",
-  failed: "failed",
+  failed: "failed,blocked",
 };
 async function drilldown(tile) {
   const label = TILE_LABELS[tile] || tile;
@@ -351,7 +352,7 @@ function newTaskForm() {
   const projOpts = state.projects.map((p) =>
     `<option value="${p.id}">${esc(p.name)} — leader ${esc(p.leader)}</option>`).join("");
   const loopOpts = `<option value="">Please choose…</option>` + state.loops.map((l) =>
-    `<option value="${l.id}">${esc(l.label)}</option>`).join("");
+    `<option value="${esc(l.id)}">${esc(l.label)}</option>`).join("");
   return `
   <div class="card">
     <div class="section-title" style="margin-top:0">New Task</div>
@@ -384,7 +385,11 @@ function renderLoopDiagram(id) {
   if (!id) { el.classList.add("hidden"); el.innerHTML = ""; return; }
   el.classList.remove("hidden");
   const def = (state.loops || []).find((l) => l.id === id) || {};
-  el.innerHTML = LOOP_DIAGRAMS[id] || `<div class="muted" style="padding:16px;text-align:center">No diagram for "${def.label || id}" yet.</div>`;
+  // Object.hasOwn guards against prototype-chain keys (e.g. id="toString");
+  // def.label is operator-editable data, so escape it like any other HTML.
+  el.innerHTML = Object.hasOwn(LOOP_DIAGRAMS, id)
+    ? LOOP_DIAGRAMS[id]
+    : `<div class="muted" style="padding:16px;text-align:center">No diagram for "${esc(def.label || id)}" yet.</div>`;
 }
 
 const LOOP_DIAGRAMS = {};
@@ -861,7 +866,24 @@ function startMonitor() { stopMonitor(); monitorRefresh(); monitorTimer = setInt
 function stopMonitor() { clearInterval(monitorTimer); monitorTimer = null; }
 
 // ---- task detail modal ----------------------------------------------------
+// Opens the modal IMMEDIATELY so the click always responds; the body is
+// filled once the detail fetches land (previously the modal opened only
+// after ~7 sequential fetches, freezing the UI during any latency).
 async function showTask(id) {
+  openModal(`
+    <button class="modal-close" onclick="closeLooperModal()">×</button>
+    <h2>Task <span class="mono">${esc(id.slice(0, 8))}</span> <span class="muted" style="font-size:13px">…</span></h2>
+    <div class="muted" style="margin-top:16px;padding:24px;text-align:center">Loading task…</div>`);
+  bindTaskActions($("#modalBox"));
+  try {
+    await showTaskBody(id);
+  } catch (e) {
+    const box = $("#modalBox");
+    if (box) box.innerHTML = `<div class="empty"><div class="big">⚠</div>${esc(friendlyError(e))}</div>`;
+  }
+}
+
+async function showTaskBody(id) {
   const t = await api.get(`/api/tasks/${id}`);
   let outputsHtml = "";
   try {
@@ -929,7 +951,8 @@ async function showTask(id) {
   const previewHtml = (preview && !preview.previewable && preview.reason) ? `
     <div class="hint" style="font-size:12px; margin-top:6px">▶ Preview unavailable — ${esc(preview.reason)}</div>` : "";
 
-  openModal(`
+  // Fill the already-open modal (opened by showTask with a loading state).
+  $("#modalBox").innerHTML = `
     <button class="modal-close" onclick="closeLooperModal()">×</button>
     <h2>Task ${esc(t.display_id || t.id)}</h2>
     <div class="muted" style="white-space:pre-wrap">${esc(t.description)}</div>
@@ -957,7 +980,7 @@ async function showTask(id) {
       <textarea id="chatInput" class="textarea" style="resize:both; min-height:60px; flex:1"
         placeholder="Ask the leader about this task, or reply to its question…"></textarea>
       <button class="btn btn-primary btn-sm" id="chatSend" data-chat-task="${t.id}">Ask</button>
-    </div>`);
+    </div>`;
   bindTaskActions($("#modalBox"));
   const thread = $("#chatThread");
   if (thread) thread.scrollTop = thread.scrollHeight;
@@ -1395,7 +1418,12 @@ async function render() {
     el.innerHTML = `<div class="empty"><div class="big">⚠</div>${esc(e.message)}</div>`;
   }
 }
-function nav(view) { state.view = view; render(); }
+function nav(view) {
+  state.view = view; render();
+  // The dashboard is the "clean state" home: clear drilldown filters so a
+  // later visit to Tasks shows the full list, not a stale needs_input view.
+  if (view === "dashboard") { state.filterStatus = ""; state.filterProject = ""; }
+}
 if ($("#backBtn")) $("#backBtn").addEventListener("click", () => nav("dashboard"));
 
 // ---- task action bindings (approve/reject/rerun/delete/rework/open/preview/file) —
@@ -1613,6 +1641,9 @@ function connectWS() {
       // Ignore statuses arriving inside the backfill window — the initial
       // render already fetched fresh state.
       if (Date.now() - wsOpenAt < 2000) return;
+      // Never yank the keyboard out from under someone typing in the New
+      // Task form; the next status event refreshes once they move on.
+      if (document.activeElement && document.activeElement.closest("#view .form")) return;
       if (state.view === "monitor") monitorRefresh();
       if (state.view === "dashboard" || state.view === "tasks") debouncedRender();
     }

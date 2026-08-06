@@ -4,6 +4,52 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.1.3] — 2026-08-06
+
+CodeRabbit-grade review follow-up (3-reviewer fan-out). All actionable
+findings addressed; a new offline regression-guard suite locks the config.
+
+### Added
+
+- **`tests/test_config.py` — offline config regression guards** (would have
+  caught the max_tokens-16000, timeout-drift and retry-schema incidents):
+  agent `max_tokens <= 8192`; every gateway per-model timeout and the global
+  `request_timeout` fit inside the client `timeout_s`; `retry_policy` keys
+  are `<Exception>Retries` style; the default-stack first fallback differs
+  from the primary upstream. 11 Python suites now.
+
+### Fixed
+
+- **Task modal opens instantly** (`showTask`): the modal now opens with a
+  loading state and is filled once the detail fetches land, instead of
+  freezing the UI behind ~7 sequential fetches (review finding).
+- **Answer endpoint made atomic** (`Store.answer`): a user answer applies
+  via `UPDATE ... WHERE status='needs_input'` — duplicate/concurrent answers
+  lose cleanly (409 "already resumed") instead of being applied twice.
+- **Leader-chat resume reordered**: the answer is applied to the task BEFORE
+  the model reply is requested, so a gateway outage can no longer swallow
+  the user's answer and leave the task parked forever.
+- **Gateway client retry hygiene**: permanent 4xx (bad key, unknown model,
+  invalid payload) are no longer retried (fail in seconds); transient errors
+  retry with exponential backoff + jitter; `complete()` now traces
+  `finish_reason` so truncated model output is visible.
+- **Timeout ownership split**: gateway `TimeoutErrorRetries: 0` (fallbacks
+  cover dead providers), client `timeout_s: 420` > per-model `300` so one
+  fallback hop fits, client `max_retries: 1` with backoff.
+- **`deploy/docker-compose*.yml` forward the primary keys** — the documented
+  `--force-recreate` recovery previously booted the gateway without
+  `OPENROUTER_API_KEY`/`DEEPSEEK_API_KEY`, instantly recreating the outage.
+- **Frontend hygiene**: `renderLoopDiagram` escapes operator-editable labels
+  and guards prototype-chain keys; loop option values escaped; tile
+  drilldown status filters match the server's groupings exactly (waiting =
+  pending/awaiting_approval/approved/needs_input, failed = failed/blocked);
+  dashboard fetches the needs-attention list once instead of twice; the
+  status filter resets when navigating to the dashboard (no stale drilldown
+  view); WS-driven re-renders skip while the New Task form has focus (no
+  more typing wiped by a status event).
+- Docs corrected: timeout numbers (300/420) and suite counts (11 Python
+  modules + Cypress) match the repo.
+
 ## [v2.1.2] — 2026-08-06
 
 Real E2E tests + CodeRabbit-grade review round. Cypress exposed a genuine
@@ -80,7 +126,7 @@ made every CEO/leader call hang for minutes.
   "All statuses".
 - **Stale browser cache**: app.js cache-buster bumped to `?v=20260806c`.
 - Console restarted on a fresh process (was up 5h through the broken-gateway
-  era); all fixes browser-verified via CDP, 12/12 suites green.
+  era); all fixes browser-verified via CDP, 11 Python suites green.
 
 ## [v2.1.0] — 2026-08-06
 

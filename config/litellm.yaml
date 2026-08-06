@@ -129,14 +129,14 @@ model_list:
 router_settings:
   # Retry counts per exception type (this LiteLLM version's RetryPolicy uses
   # `<Exception>Retries` fields — a nested per-exception map is silently
-  # ignored). Deliberately LOW: credit/balance errors (402/429) and invalid
-  # keys are PERMANENT — retrying them only turns fast failures into
-  # multi-minute hangs (observed: 4 retries × dead fallback chain = 4-min
-  # hang). One retry absorbs transient blips; a real failure surfaces in
-  # seconds.
+  # ignored). ONE layer owns retries: credit/balance errors (402/429) are
+  # PERMANENT and must fail fast; timeouts are NOT retried here because the
+  # webapp client retries with backoff and the fallback chain covers dead
+  # providers — gateway-side timeout retries would just exceed the client's
+  # cap and turn a bounded failure into a multi-minute hang.
   retry_policy:
     RateLimitErrorRetries: 1
-    TimeoutErrorRetries: 1
+    TimeoutErrorRetries: 0
     InternalServerErrorRetries: 1
   num_retries: 1
   fallbacks:

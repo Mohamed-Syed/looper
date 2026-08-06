@@ -240,13 +240,16 @@ def answer_task(task_id: str, answer: str) -> dict:
         raise ValueError(
             f"task {t.id} is '{t.status}' — it is not waiting on an answer")
     stamp = time.strftime("%Y-%m-%d %H:%M")
-    t.description = (
+    new_desc = (
         f"{t.description}\n\n--- USER ANSWERED ({stamp}) ---\n"
         f"Leader asked: {t.question}\nUser replied: {text}")
-    t.question = ""
-    t.result = ""
-    t.activity = "Answer received — resuming"
-    store.update(t)
+    # Atomic: only applies while the row is still needs_input, so a duplicate
+    # or concurrent answer loses cleanly instead of being applied twice.
+    applied = store.answer(task_id, new_desc, "Answer received — resuming")
+    if not applied:
+        cur = store.get(task_id)
+        raise ValueError(
+            f"task {task_id} is '{cur.status if cur else 'gone'}' — already resumed (refreshing)")
     store.requeue(task_id)
     _append_task_summary(task_id, f"**User answered the leader:** {text}")
     return _task_dict(store.get(task_id))
@@ -486,14 +489,18 @@ async def ask_leader(task_id: str, question: str) -> dict:
     if not question or not question.strip():
         raise ValueError("question is required")
     was_blocked = t.status == "needs_input"
-    reply = await task_chat.ask(load(), t, question.strip())
+    text = question.strip()
+    # Resume FIRST, reply second: if the gateway is down, the user's answer
+    # must not be lost — it is appended to the brief atomically, and the task
+    # resumes; the reply failing only costs the chat bubble, not the answer.
     resumed = False
     if was_blocked:
         try:
-            answer_task(task_id, question.strip())
+            answer_task(task_id, text)
             resumed = True
-        except Exception:      # never lose the reply over a resume failure
-            resumed = False
+        except Exception:
+            resumed = False      # already resumed elsewhere — reply anyway
+    reply = await task_chat.ask(load(), t, text)
     return {"reply": reply, "resumed": resumed}
 
 
