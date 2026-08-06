@@ -119,7 +119,12 @@ def snapshot(workspace: Path, max_chars: int = 60_000) -> str:
         name = path.name.lower()
         if path.suffix.lower() not in _TEXT_SUFFIXES and name != "dockerfile":
             continue
-        if any(seg in (".git", "node_modules", "__pycache__", ".venv")
+        # Vendored / artifact trees are NOT project source — including them
+        # floods the model context (a stray Python/ stdlib copy made fix
+        # prompts ~87K tokens) and drowns the real code.
+        if any(seg in (".git", "node_modules", "__pycache__", ".venv",
+                       "site-packages", "python", "pythoncore",
+                       "lib", "build", "dist", "vendor", "third_party")
                for seg in path.parts):
             continue
         rel = path.relative_to(workspace).as_posix()

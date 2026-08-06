@@ -489,9 +489,15 @@ class TaskRunner:
         etc., so bundled runtime documentation cannot masquerade as the deliverable.
         """
         desc = (task.description or "").lower()
-        wants_html = any(k in desc for k in
+        # GAME tasks (the gate's original intent) must deliver a canvas game;
+        # generic browser/web tasks must deliver a self-contained page with
+        # in-page logic. The canvas requirement must NOT be applied to plain
+        # websites — a loose "html" mention (e.g. "create index.html") made
+        # every non-game web task fail verification forever.
+        wants_game = any(k in desc for k in ("playable", "canvas", " game"))
+        wants_html = wants_game or any(k in desc for k in
                         ("browser", "html", "web page", "webpage", "web app",
-                         "single html", "playable", "canvas"))
+                         "single html", "website", "web site"))
         if not wants_html:
             return None
         # Only top-level .html files count as the deliverable.
@@ -517,11 +523,11 @@ class TaskRunner:
             text = html.read_text(encoding="utf-8", errors="ignore")
         except Exception:
             return StepResult(False, "DELIVERABLE GATE: index.html unreadable.")
-        if "<canvas" not in text:
+        if wants_game and "<canvas" not in text:
             return StepResult(
                 False,
-                "DELIVERABLE GATE: index.html has no <canvas> element — "
-                "build the game on a canvas.")
+                "DELIVERABLE GATE: this is a game task but index.html has no "
+                "<canvas> element — build the game on a canvas.")
         if "<script" not in text:
             return StepResult(
                 False,

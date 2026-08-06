@@ -4,6 +4,39 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.1.5] — 2026-08-06
+
+Pipeline de-blocker: task #10000003 was stuck in `verifying` for ~10 cycles;
+the leader could not resolve it because the toolchain kept regenerating the
+failure. Root causes found and fixed backend-side:
+
+### Fixed
+- **Deliverable gate demanded `<canvas>` for every HTML task** — a loose
+  "html" keyword in the description triggered the GAME gate ("build the game
+  on a canvas") on plain website tasks, so verification failed instantly no
+  matter what the worker produced. The canvas requirement now applies only
+  to game tasks (`playable`/`canvas`/" game"); browser/web tasks require a
+  top-level index.html with in-page `<script>`.
+- **Verify gate recursed into vendored/artifact trees** — a hallucinated
+  `Python/` stdlib copy inside the workspace made `compileall` fail on
+  3.14-only syntax under the 3.11 interpreter. Both the project gate and
+  the default gate now run `compileall -x` excluding
+  `Python|python|site-packages|node_modules|__pycache__|build|dist`.
+- **Workspace pollution was permanent** — worker output accumulates forever
+  (`write_files` only writes, never removes), so garbage files from broken
+  cycles poisoned every retry. The polluted workspace was wiped; the worker
+  rebuilt clean (index.html/style.css/script.js only).
+- **Truncated model output was written as complete** — `finish_reason:
+  "length"` (the free-tier fallback hits the 8000-token cap) silently shipped
+  cut-off files. The gateway now exposes `last_finish_reason`; the worker
+  retries up to 3× with a "emit smaller files" directive and fails the task
+  honestly instead of looping forever.
+- **Fix-prompt context flooding** — `snapshot()` now excludes vendored trees
+  (Python/, site-packages, build, dist, …), so fix/review prompts stay small.
+
+Task #10000003: verifying → PASS → securing (0 findings) → reviewing →
+awaiting_approval (user gate). All 11 suites green.
+
 ## [v2.1.4] — 2026-08-06
 
 Second CodeRabbit review pass (6f35913..HEAD) + engine animation.

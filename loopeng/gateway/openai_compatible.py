@@ -49,6 +49,11 @@ class OpenAICompatibleGateway(Gateway):
             headers={"Authorization": f"Bearer {cfg.api_key}"},
             timeout=httpx.Timeout(cfg.timeout_s, connect=30),
         )
+        # Set on every complete()/chat_raw(): the upstream's finish_reason.
+        # "length" means the reply was cut at the output cap — callers must
+        # not treat it as complete output (truncated files fail verification
+        # forever and the pipeline never knows why).
+        self.last_finish_reason: str | None = None
 
     async def complete(self, model: str, system: str, user: str,
                        max_tokens: int = 4096, temperature: float = 0.2) -> str:
@@ -77,6 +82,7 @@ class OpenAICompatibleGateway(Gateway):
                 choice = data["choices"][0]
                 msg = choice["message"]
                 text = msg.get("content") or msg.get("reasoning_content") or ""
+                self.last_finish_reason = choice.get("finish_reason")
                 usage = data.get("usage", {})
                 trace("gateway.complete", model=model,
                       served_by=data.get("model", model),
@@ -130,6 +136,7 @@ class OpenAICompatibleGateway(Gateway):
                 data = resp.json()
                 choice = data["choices"][0]
                 msg = dict(choice["message"])
+                self.last_finish_reason = choice.get("finish_reason")
                 # Same reasoning-model normalisation as complete(): gpt-oss
                 # leaves `content` null while reasoning. Never return None —
                 # downstream message lists must stay JSON-serialisable.

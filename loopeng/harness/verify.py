@@ -18,9 +18,13 @@ async def run_verification(ws: Path, commands: list[str],
     if not commands:
         # Sensible default gate: any Python must at least compile. Use the
         # running interpreter (not a hardcoded `python3`) so the default
-        # resolves correctly on any OS.
+        # resolves correctly on any OS. -x excludes vendored/artifact trees
+        # (a stray Python/ stdlib copy must not fail the gate on syntax the
+        # running interpreter can't compile); real project code still must.
         if any(ws.rglob("*.py")):
-            commands = [f"{sys.executable} -m compileall -q ."]
+            commands = [
+                f"{sys.executable} -m compileall -q -x "
+                "\"Python|python|site-packages|node_modules|__pycache__|build|dist\" ."]
         else:
             return StepResult(True, "[no verification commands configured]")
 

@@ -8,6 +8,7 @@ writes them. Workers never execute anything.
 from __future__ import annotations
 
 from ..gateway import Gateway
+from ..gateway.openai_compatible import GatewayError
 from ..observability import trace
 
 WORKER_SYSTEM = """You are a coding worker agent in an automated pipeline.
@@ -49,8 +50,27 @@ class Worker:
             parts.append(
                 "\nYour previous output failed the checks below. Re-emit corrected"
                 f" full files (and any new files needed) to fix this:\n{feedback}")
-        reply = await self._gw.complete(
-            self._model, WORKER_SYSTEM, "\n".join(parts),
-            max_tokens=self._max_tokens, temperature=0.2)
-        trace("worker.generate", model=self._model, chars=len(reply))
-        return reply
+        base = "\n".join(parts)
+        # Truncation guard: if the reply is cut at the output cap
+        # (finish_reason="length"), writing it as-is silently ships broken
+        # files and the verify loop fails forever. Retry with a smaller-output
+        # directive; after 3 attempts the pipeline fails the task honestly
+        # instead of looping.
+        hint = ""
+        for attempt in range(3):
+            reply = await self._gw.complete(
+                self._model, WORKER_SYSTEM, base + hint,
+                max_tokens=self._max_tokens, temperature=0.2)
+            if getattr(self._gw, "last_finish_reason", None) != "length":
+                trace("worker.generate", model=self._model, chars=len(reply))
+                return reply
+            trace("worker.truncated", model=self._model, attempt=attempt,
+                  chars=len(reply))
+            hint = (
+                "\n\nYour previous output was TRUNCATED before completion "
+                "(the output token limit was reached). Re-emit all files in "
+                "SMALLER pieces: split large files into multiple files, keep "
+                "every ```file: block well under ~2000 tokens, and do not "
+                "repeat files whose content is unchanged.")
+        raise GatewayError(
+            f"worker output truncated after 3 attempts ({self._model})")
