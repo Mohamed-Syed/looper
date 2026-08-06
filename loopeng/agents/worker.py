@@ -33,7 +33,9 @@ Rules:
 
 
 class Worker:
-    def __init__(self, gateway: Gateway, model: str, max_tokens: int = 16000):
+    def __init__(self, gateway: Gateway, model: str, max_tokens: int = 8000):
+        # 8000: DeepSeek V4 caps output at 8192 tokens — a higher max_tokens
+        # is rejected by the gateway (code files are written incrementally).
         self._gw = gateway
         self._model = model
         self._max_tokens = max_tokens

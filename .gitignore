@@ -18,6 +18,14 @@ secrets.yaml
 data/
 data_*/
 *.db
+
+# ---------------------------------------------------------------------------
+# E2E (Cypress) — dependencies and run artifacts, never commit
+# ---------------------------------------------------------------------------
+node_modules/
+cypress/screenshots/
+cypress/videos/
+cypress/downloads/
 *.sqlite
 *.sqlite3
 STATE.md

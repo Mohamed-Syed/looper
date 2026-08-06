@@ -8,7 +8,9 @@ gateway:
   # decided by the alias + config/litellm.yaml.
   base_url: ${GATEWAY_BASE_URL:-http://localhost:4000/v1}
   api_key: ${LITELLM_MASTER_KEY:-sk-loop-local}
-  timeout_s: 120           # fail fast — a dead upstream must never wedge a turn
+  # 360s: must EXCEED the gateway's per-model timeouts (300s) so the gateway's
+  # own error/timeout surfaces here instead of this client cutting first.
+  timeout_s: 360
   max_retries: 2
 
 loop:

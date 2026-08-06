@@ -2650,8 +2650,55 @@ and fixed (looper-lead):
    renders, CEO voice UI present, `POST /api/voice/speak` → valid MP3
    (17,712 bytes, LAME header).
 
-**State:** 12/12 test suites green, node --check clean, bandit High 0.
-Docs updated (this entry, CHANGELOG v2.1.1).
+### 2026-08-06 — E2E + REVIEW SITTING (Cypress suite + CodeRabbit fan-out)
+
+User demanded real E2E testing with Cypress and CodeRabbit-grade review
+instead of ad-hoc browser flows. Delivered both; both found real bugs.
+
+**Cypress suite** (`npm run test:e2e`, 6 specs / 15 tests, headless Chrome
+against the live console): dashboard (stat tiles, drilldown modal, banner
+"Open tasks" → needs_input filter), tasks (New Task form, loop-selector
+diagrams for all 5 loops, task modal + published-files collapse, status
+dropdown incl. needs_input/checkout/publishing), monitor (stats + ApexCharts
+wrapper), graph (vis canvas, no empty state), models (3 consolidated
+sections + 5 loop cards), CEO (voice UI + a REAL chat round-trip asserting
+an assistant-message count INCREASE — a hung CEO fails the test).
+**Result: 15/15 green in ~30s.**
+
+Bugs the suite/process exposed and fixed:
+1. **WS backfill re-render storm (HIGH, app bug)** — the server replays the
+   last 50 bus records on every WS connect; the client treated replayed
+   task.status events as live → the whole view re-rendered every few seconds
+   (forms reset mid-interaction, modal opens stalled). Fixed: client ignores
+   task.status within 2s of connect. This also explains earlier mysterious
+   modal-open flakiness.
+2. **LiteLLM retry_policy silently ignored (HIGH, review finding, verified
+   in-container)** — this LiteLLM version's RetryPolicy uses
+   `RateLimitErrorRetries`-style fields; the nested per-exception map was a
+   pydantic no-op. Corrected schema; retries lowered to 1 because credit
+   errors are permanent and 4 retries × dead fallback chain = 4-min hangs.
+3. **Fallback chains walked dead providers** (no-credits OpenAI, invalid
+   Groq, 404 Gemini) — rewired the default stack to OpenRouter → free tier
+   (hy3-worker, `:free`, no credits): verified a 4096-token pro request that
+   previously hung now answers via fallback in ~3s.
+4. **max_tokens 16000 > DeepSeek V4's 8192 cap** (leader/worker defaults) →
+   8000; the gateway rejected plan/build calls.
+5. **ApexCharts CDN race** — vendored `apexcharts.min.js` locally (offline
+   capability restored); chart draw polls for the library before falling back.
+6. **CEO Cypress test made vacuous-proof** (review finding): asserts a
+   .chat-assistant count increase, not mere presence.
+
+**Ops reality (credits):** OpenRouter balance nearly exhausted — big
+deepseek-v4-pro requests 402 ("can only afford 3948 of 4096 tokens").
+Small pro calls, flash, and the free tier still work; the platform degrades
+gracefully instead of hanging. Action for the user: top up at
+openrouter.ai/settings/credits or refresh DEEPSEEK_API_KEY in .env +
+recreate the gateway. Host .env keys remain stale vs the container's baked
+keys.
+
+**State:** Cypress 15/15 green; 12/12 Python suites green; node --check
+clean; bandit High 0. Task #10000003 requeued through the fixed stack
+(planning/build/verify all exercised live with real model calls).
 
 Rover done.
 
@@ -2661,20 +2708,24 @@ BEGIN CONTINUATION PROMPT
 Read docs/ENTERPRISE_PLAN_AUTONOMOUS_AI.md — it is the authoritative project
 record. You are now looper-lead.
 
-CURRENT STATE 2026-08-06 (post incident-fix):
+CURRENT STATE 2026-08-06 (post E2E+review sitting):
 - Working directory: C:\Users\syed.mohamed\Claude\Code\loop-engineering
-- Console: http://127.0.0.1:8080 (health 200, bind 0.0.0.0:8080, fresh PID)
-- Gateway: Docker looper-gateway on :4000 — DeepSeek V4 models now route via
-  OpenRouter (direct DeepSeek key stale/invalid; swap-back documented in
-  config/litellm.yaml header). Gateway chat verified ~2s.
-- CEO chat verified working (~1.5s replies). Loop diagrams, banner filters,
-  statuses dropdown, cache-buster all fixed and browser-verified.
-- 12/12 suites green, node --check clean; changes committed locally
-  (v2.1.1), NOT pushed.
-- IMPORTANT: .env DEEPSEEK_API_KEY and OPENROUTER_API_KEY are STALE/INVALID
-  vs the gateway container's baked keys — update .env and recreate the
-  gateway (docker compose up -d --force-recreate) when fresh keys are
-  available, then flip config/litellm.yaml back to deepseek/ routes.
+- Console: http://127.0.0.1:8080 (health 200, bind 0.0.0.0:8080)
+- Gateway: Docker looper-gateway :4000 — V4 via OpenRouter with free-tier
+  fallback (hy3-worker) for graceful degradation; retry_policy corrected to
+  `<Exception>Retries` schema, retries=1 (fast-fail); per-model timeout 300,
+  webapp gateway timeout 360.
+- Cypress E2E suite added: `npm run test:e2e` — 15/15 green (includes real
+  CEO chat round-trip; requires funded providers for the paid tier).
+- 12/12 Python suites green (python -m tests.<suite>; never bare pytest),
+  node --check clean; WS backfill re-render storm fixed; ApexCharts vendored.
+- Committed locally (v2.1.2), NOT pushed.
+- CRITICAL: OpenRouter credit balance nearly exhausted — big deepseek-v4-pro
+  requests 402. Top up openrouter.ai/settings/credits OR put a valid
+  DEEPSEEK_API_KEY in .env and recreate the gateway (docker compose up -d
+  --force-recreate). Host .env keys are stale; the container's baked keys
+  are the valid ones.
+- Task #10000003 requeued through the fixed stack (plan/build/verify live).
 
 CRITICAL BUG RESOLVED (late sitting, by Claude):
 The real reason the dashboard stat-tile popup never appeared was a CSS

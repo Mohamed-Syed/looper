@@ -4,6 +4,57 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.1.2] — 2026-08-06
+
+Real E2E tests + CodeRabbit-grade review round. Cypress exposed a genuine
+SPA bug (WS backfill re-render storm) and the review fan-out caught a
+silently-ignored LiteLLM retry schema.
+
+### Added
+
+- **Cypress E2E suite** (`cypress/`, `npm run test:e2e`): 6 specs / 15 tests
+  against the live console — dashboard drilldowns + banner filters, tasks
+  (loop diagrams, task modal, published-files collapse, status filters),
+  monitor charts, knowledge graph, models registry, and a real CEO chat
+  round-trip asserting an assistant-message INCREASE (not mere presence, so
+  a hung CEO fails the test). Vendored `apexcharts.min.js` locally
+  (offline-capable, matches the vendored vis-network).
+
+### Fixed
+
+- **WS backfill re-render storm** (found by Cypress flakiness): the server
+  replays the last 50 bus records on every WS connect, and the client
+  treated replayed `task.status` events as live changes → view re-render
+  every few seconds (forms reset, mid-interaction clicks lost, modal opens
+  stalled). The client now ignores `task.status` within 2s of connect.
+- **LiteLLM `retry_policy` silently ignored** (CodeRabbit fan-out finding):
+  this LiteLLM version's `RetryPolicy` uses `<Exception>Retries` fields; the
+  nested per-exception map parsed as a no-op. Corrected schema, and retries
+  lowered to 1 — credit/balance errors (402/429) and invalid keys are
+  permanent, and 4 retries × a dead fallback chain turned fast failures into
+  4-minute hangs.
+- **Fallback chains now degrade gracefully**: the default stack falls back
+  OpenRouter → `hy3-worker` (OpenRouter `:free`, zero credits needed) instead
+  of walking dead paid providers (no-credits OpenAI, invalid Groq, 404
+  Gemini) — verified: a 4096-token pro request that would hang now answers
+  via the fallback in ~3s.
+- **Leader/worker `max_tokens` 16000 → 8000**: DeepSeek V4 caps output at
+  8192 tokens; 16000 was rejected by the gateway, killing plan/build calls.
+- **Monitor chart CDN race**: `drawMonitorCharts` polled briefly for the
+  async CDN script before falling back; now unnecessary (vendored) but kept
+  as belt-and-braces.
+- Console restart now loads `platform.yaml` `timeout_s: 360` (webapp) above
+  the gateway's 300s per-model timeouts so gateway errors surface first.
+
+### Ops note (credits)
+
+The OpenRouter account's credit balance is nearly exhausted — large
+`deepseek-v4-pro` requests return `402 Payment Required`. Small requests and
+the cheaper `deepseek-v4-flash` still fit; the free-tier fallback keeps the
+platform working. Top up at https://openrouter.ai/settings/credits (or drop
+a valid `DEEPSEEK_API_KEY` into `.env` and recreate the gateway) to restore
+full V4 Pro quality.
+
 ## [v2.1.1] — 2026-08-06
 
 Incident fix: the platform said green but nothing answered. The DeepSeek V4

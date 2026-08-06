@@ -744,7 +744,27 @@ function drawMonitorCharts() {
   destroyCharts();
   const mount = $("#statusChart");
   if (!mount) return;
-  api.get("/api/overview").then((ov) => {
+  // The ApexCharts CDN script tag is async — it can still be loading when
+  // this runs. Poll briefly before falling back so a slow network still gets
+  // charts instead of a permanent "failed to load" message.
+  let tries = 20; // ~10s of 500ms polls
+  const attempt = () => {
+    if (typeof ApexCharts !== "undefined" || --tries <= 0) {
+      renderStatusChart(mount);
+      return;
+    }
+    setTimeout(attempt, 500);
+  };
+  attempt();
+}
+
+async function renderStatusChart(mount) {
+  if (typeof ApexCharts === "undefined") {
+    mount.innerHTML = '<span class="muted">ApexCharts failed to load (offline for the CDN).</span>';
+    return;
+  }
+  try {
+    const ov = await api.get("/api/overview");
     const counts = ov.counts || {};
     const labels = Object.keys(counts);
     const data = Object.values(counts);
@@ -754,7 +774,6 @@ function drawMonitorCharts() {
       planning: "#cb0c9f", working: "#cb0c9f", verifying: "#cb0c9f",
       securing: "#2152ff", reviewing: "#17c1e8", approved: "#fbcf33", publishing: "#17c1e8",
     };
-    if (typeof ApexCharts === "undefined") { mount.innerHTML = '<span class="muted">ApexCharts failed to load (offline for the CDN).</span>'; return; }
     mount.innerHTML = "";
     _charts.push(new ApexCharts(mount, {
       chart: { type: "bar", toolbar: { show: false }, fontFamily: "inherit" },
@@ -770,7 +789,7 @@ function drawMonitorCharts() {
       grid: { borderColor: "#e9ecef" },
     }));
     _charts[_charts.length - 1].render();
-  }).catch(() => {});
+  } catch { /* view may have re-rendered; next draw will retry */ }
 }
 
 async function monitorCardHtml(t) {
@@ -1576,18 +1595,27 @@ $("#refreshBtn").addEventListener("click", render);
 $$(".nav-item").forEach((b) => b.addEventListener("click", () => nav(b.dataset.view)));
 
 // ---- websocket ------------------------------------------------------------
+let wsOpenAt = 0; // epoch-ms when the current WS connection opened
 function connectWS() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const t = getAuthToken();
   const qs = t ? `?token=${encodeURIComponent(t)}` : "";
   const ws = new WebSocket(`${proto}://${location.host}/api/ws${qs}`);
-  ws.onopen = () => { $("#wsStatus").className = "ws-status ws-up"; };
-  ws.onclose = () => { $("#wsStatus").className = "ws-status ws-down"; setTimeout(connectWS, 3000); };
+  ws.onopen = () => { wsOpenAt = Date.now(); $("#wsStatus").className = "ws-status ws-up"; };
+  ws.onclose = () => { $("wsStatus").className = "ws-status ws-down"; setTimeout(connectWS, 3000); };
   ws.onmessage = (ev) => {
     let r; try { r = JSON.parse(ev.data); } catch { return; }
     if (r.event === "keepalive") return;
-    if (state.view === "monitor" && r.event === "task.status") monitorRefresh();
-    if (r.event === "task.status" && (state.view === "dashboard" || state.view === "tasks")) debouncedRender();
+    if (r.event === "task.status") {
+      // The server backfills the last 50 bus records on connect, so every
+      // (re)connect replays stale task.status events. Re-rendering on those
+      // wipes the current view (forms reset, mid-interaction clicks are lost).
+      // Ignore statuses arriving inside the backfill window — the initial
+      // render already fetched fresh state.
+      if (Date.now() - wsOpenAt < 2000) return;
+      if (state.view === "monitor") monitorRefresh();
+      if (state.view === "dashboard" || state.view === "tasks") debouncedRender();
+    }
   };
 }
 let renderTimer = null;

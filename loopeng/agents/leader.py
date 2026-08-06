@@ -64,7 +64,9 @@ Do not nitpick style. Respond with ONLY a JSON object:
 
 class Leader:
     def __init__(self, gateway: Gateway, model: str, max_workers: int,
-                 max_tokens: int = 16000):
+                 max_tokens: int = 8000):
+        # 8000: DeepSeek V4 caps output at 8192 tokens — a higher max_tokens
+        # is rejected by the gateway (plans/reviews are JSON, never need 16k).
         self._gw = gateway
         self._model = model
         self._max_workers = max_workers
