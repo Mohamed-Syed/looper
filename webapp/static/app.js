@@ -1609,10 +1609,10 @@ async function refreshEngine() {
     const dot = $("#engineDot");
     // when running: a small rotating round-arrow ⟳ indicates the loop is working
     dot.className = `dot ${s.running ? "dot-on engine-dot-running running" : "dot-off"}`;
-    // The breathing-glow animation lives on the panel; toggling .running
-    // starts it (engine on) and lets it fade out (engine off) via CSS.
-    const panel = $(".engine-panel");
-    if (panel) panel.classList.toggle("running", !!s.running);
+    // The Looper logo's inside arrow rotates while the engine runs and
+    // stands still when it stops (CSS animation on .brand-mark.running).
+    const mark = $(".brand-mark");
+    if (mark) mark.classList.toggle("running", !!s.running);
     $("#engineMeta").textContent = s.running
       ? `running · ${s.in_flight} in-flight · up ${fmtAgo(s.started_at)}` : "stopped";
     $("#engineStart").disabled = s.running;

@@ -9,10 +9,11 @@ follows [SemVer](https://semver.org/).
 Second CodeRabbit review pass (6f35913..HEAD) + engine animation.
 
 ### Added
-- **Engine breathing animation**: the ENGINE panel glows with a smooth
-  2.2s pulse while running; it fades out over .45s when stopped. Dot state
-  flips are CSS transitions. Verified live (CDP): animation active on
-  running, `animationName: none` on stop, resumes on start.
+- **Looper logo arrow rotates while the engine runs**: the ⟳ arrow inside
+  the brand mark spins smoothly (3s per turn, linear) while the engine is
+  running and stands still when it stops — toggled by the engine state
+  refresh. Verified live (CDP): `logoSpin` active on running,
+  `animationName: none` on stop, resumes on start.
 
 ### Fixed
 - **Stale modal-fill race** (`modalSeq` guard): opening task/drilldown A,
