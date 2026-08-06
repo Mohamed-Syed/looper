@@ -90,29 +90,33 @@ body {
 }
 .brand:hover { background: var(--panel-hi); }
 .brand-mark {
-  font-size: 26px; width: 44px; height: 44px; display: grid; place-items: center;
-  border-radius: 13px; color: #fff; font-weight: 700;
-  background: var(--grad);
-  box-shadow: 0 8px 22px rgba(203,12,159,0.35);
+  position: relative; width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center;
+  /* Perfect circle with a STATIONARY gradient ring: the gradient shows only
+     in the border (padding-box covers the centre), the inner arrow spins. */
+  background: rgba(255, 255, 255, 0.07) padding-box, var(--grad) border-box;
+  border: 3px solid transparent;
+  box-shadow: 0 8px 22px rgba(203, 12, 159, 0.35);
 }
-/* ---- logo arrow while the engine runs -----------------------------------
-   The ⟳ arrow INSIDE the Looper logo rotates smoothly (3s per turn) while
-   the engine is running and stands still when it is stopped. Toggled by
-   refreshEngine via .running on the mark — removal stops the animation. */
-.brand-mark { transition: transform .3s ease; }
-.brand-mark.running { animation: logoSpin 3s linear infinite; }
+.brand-arrow {
+  font-size: 22px; color: #fff; font-weight: 700; line-height: 1;
+  display: block; user-select: none;
+  transition: transform .3s ease;
+}
+/* Engine running: only the INNER arrow rotates (the ring above never moves). */
+.brand-mark.running .brand-arrow { animation: logoSpin 3s linear infinite; }
 @keyframes logoSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .brand-name { font-weight: 700; font-size: 18px; letter-spacing: -0.2px; }
 .brand-sub { font-size: 10px; letter-spacing: 1.6px; color: var(--text-dim); margin-top: 2px; }
 
-.nav { display: flex; flex-direction: column; gap: 4px; }
+.nav { display: flex; flex-direction: column; gap: 8px; }
 .nav-item {
-  display: flex; align-items: center; gap: 11px; width: 100%; text-align: left;
-  padding: 10px 12px; border: none; border-radius: var(--radius-sm);
+  display: flex; align-items: center; gap: 13px; width: 100%; text-align: left;
+  padding: 11px 14px; border: none; border-radius: var(--radius-sm);
   background: transparent; color: var(--text-dim); font: inherit; font-size: 14px;
   cursor: pointer; transition: background var(--transition), color var(--transition);
 }
-.nav-item span { width: 20px; text-align: center; font-size: 16px; opacity: 0.85; }
+.nav-item span { width: 22px; text-align: center; font-size: 16px; opacity: 0.85; }
 .nav-item:hover { background: var(--panel-hi); color: var(--text); }
 .nav-item.active { background: var(--grad); color: #fff; font-weight: 600; box-shadow: 0 6px 16px rgba(203,12,159,0.30); }
 
@@ -295,6 +299,14 @@ body.modal-open { overflow: hidden; }
 
 /* ---- chat ---- */
 .chat-thread { display: flex; flex-direction: column; gap: 10px; padding: 6px 0; }
+/* CEO conversational speech: animated waveform while the reply is spoken */
+.ceo-speaking { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.ceo-speaking span { width: 3px; border-radius: 2px; background: var(--accent); animation: ceoBar 0.9s ease-in-out infinite; }
+.ceo-speaking span:nth-child(2) { animation-delay: 0.15s; }
+.ceo-speaking span:nth-child(3) { animation-delay: 0.3s; }
+.ceo-speaking.hidden { display: none; }
+@keyframes ceoBar { 0%, 100% { height: 4px; } 50% { height: 12px; } }
+.btn.active { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chat-msg { padding: 10px 14px; border-radius: 12px; max-width: 88%; font-size: 13px; line-height: 1.5; }
 .chat-user { align-self: flex-end; background: var(--grad); color: #fff; }
 .chat-assistant { align-self: flex-start; background: var(--panel-hi); border: 1px solid var(--border); }
@@ -441,12 +453,32 @@ body.modal-open { overflow: hidden; }
 .kg-wrap { display: flex; gap: 16px; min-height: 66vh; }
 .kg-side { width: 250px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; }
 .kg-search { width: 100%; }
-.kg-stat { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 7px; font-size: 12px; }
-.kg-stat:hover { background: var(--panel-hi); }
-.kg-legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--text-dim); margin-top: 8px; }
-.kg-legend span { display: inline-flex; align-items: center; gap: 5px; }
-.kg-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.kg-stat {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 5px 8px; border-radius: 7px; font-size: 12px;
+  font: inherit; color: var(--text-dim); width: 100%; background: transparent;
+  border: none; cursor: pointer; text-align: left;
+  transition: background var(--transition), color var(--transition);
+}
+.kg-stat:hover { background: var(--panel-hi); color: var(--text); }
+.kg-legend { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 12px; color: var(--text-dim); }
+.kg-legend-item { display: flex; align-items: center; gap: 8px; }
+.kg-swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; box-shadow: 0 0 0 2px rgba(255,255,255,0.08); }
 .kg-canvas { flex: 1; background: var(--panel-solid); border: 1px solid var(--border); border-radius: var(--radius); height: 66vh; overflow: hidden; }
+
+/* ---- loop live pipeline (New Task form) ---- */
+.loop-live { margin-top: 2px; }
+.loop-live-row {
+  display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--panel-solid);
+  cursor: pointer; transition: background var(--transition), border-color var(--transition);
+}
+.loop-live-row:hover { background: var(--panel-hi); border-color: var(--border-hi); }
+.sub-lanes { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; }
+.sub-lane {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px;
+  background: var(--panel-hi); border-radius: 8px; border-left: 3px solid var(--accent);
+}
 
 /* ---- FAB ---- */
 .fab {

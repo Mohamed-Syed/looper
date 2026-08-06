@@ -35,16 +35,23 @@ from fastapi import UploadFile
 # returns a clean error instead of crashing the import.
 # ---------------------------------------------------------------------------
 
-# JARVIS-style default: clear, low, confident, slightly British. Male neural.
-DEFAULT_VOICE = "en-GB-RyanNeural"
+# Natural, warm, conversational defaults — the CEO should sound like a human
+# colleague, not a screen-reader. Jenny is a warm US female; Sonia a calm UK
+# female; Christopher a relaxed US male. The rate/pitch tweaks below make the
+# read feel like speech, not dictation.
+DEFAULT_VOICE = "en-US-JennyNeural"
+DEFAULT_RATE = "-8%"       # slightly slower than default = calmer, more human
+DEFAULT_PITCH = "+0Hz"
 
-# Common streaming/neural voices that read like a capable assistant.
+# Common streaming/neural voices that read like a real person.
 SUPPORTED_VOICES = [
-    "en-GB-RyanNeural",       # default — calm, capable, British-neutral
-    "en-US-GuyNeural",        # American, steady
-    "en-US-BrianNeural",      # American, confident
-    "en-US-AriaNeural",       # female, bright
-    "en-GB-SoniaNeural",      # British female
+    "en-US-JennyNeural",    # default — warm, friendly, natural
+    "en-GB-SoniaNeural",    # calm British female
+    "en-US-ChristopherNeural",  # relaxed US male
+    "en-US-MichelleNeural", # warm US female
+    "en-US-AriaNeural",     # bright, energetic
+    "en-GB-RyanNeural",     # capable British male
+    "en-US-GuyNeural",      # steady US male
 ]
 
 try:
@@ -63,20 +70,23 @@ def voices() -> list[str]:
     return SUPPORTED_VOICES
 
 
-async def speak(text: str, voice: str = DEFAULT_VOICE) -> bytes:
+async def speak(text: str, voice: str = DEFAULT_VOICE,
+                rate: str = DEFAULT_RATE, pitch: str = DEFAULT_PITCH) -> bytes:
     """Synthesise `text` into MP3 bytes with the requested voice.
 
+    `rate`/`pitch` shape the delivery so short conversational segments sound
+    natural (the client speaks sentence-by-sentence with pauses).
     Raises RuntimeError if edge-tts is unavailable or the synthesis fails.
     """
     if not _EDGE_OK:
         raise RuntimeError(
             "Text-to-speech is unavailable: the optional 'edge-tts' package is "
-            "not installed. pip install edge-tts to enable the JARVIS voice.")
+            "not installed. pip install edge-tts to enable the CEO voice.")
     if voice not in SUPPORTED_VOICES:
         voice = DEFAULT_VOICE
     buf = io.BytesIO()
     try:
-        communicate = edge_tts.Communicate(text, voice)
+        communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
         async for chunk in communicate.stream():
             if chunk["type"] == "audio":
                 buf.write(chunk["data"])

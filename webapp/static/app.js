@@ -374,6 +374,7 @@ function newTaskForm() {
           <div class="hint" id="loopHint"></div></div>
       </div>
       <div id="loopDiagram" class="loop-diagram hidden"></div>
+      <div id="loopLive" class="loop-live hidden"></div>
       <div class="field"><label>Task description</label>
         <textarea class="textarea" id="sDesc" style="min-height:88px"
           placeholder="Describe the OUTCOME you want, not code — the leader plans and delegates."></textarea></div>
@@ -399,6 +400,54 @@ function renderLoopDiagram(id) {
   el.innerHTML = Object.hasOwn(LOOP_DIAGRAMS, id)
     ? LOOP_DIAGRAMS[id]
     : `<div class="muted" style="padding:16px;text-align:center">No diagram for "${esc(def.label || id)}" yet.</div>`;
+}
+
+// ---- Live Pipeline (follows the SELECTED loop) -----------------------------
+// The panel under the loop diagram always reflects the loop currently chosen
+// in the New Task form: it polls for tasks actually running that loop and
+// re-renders immediately whenever the selection changes.
+let _loopLiveTimer = null;
+
+function stopLoopLive() {
+  if (_loopLiveTimer) { clearInterval(_loopLiveTimer); _loopLiveTimer = null; }
+  const box = $("#loopLive");
+  if (box) { box.classList.add("hidden"); box.innerHTML = ""; }
+}
+
+function renderLoopLive(loopId) {
+  const box = $("#loopLive");
+  if (!box || !loopId) return;
+  api.get("/api/tasks?limit=200").then((tasks) => {
+    if (!box || !$("#loopLive")) return;                 // view re-rendered
+    const active = (tasks || []).filter((t) =>
+      t.loop === loopId && !["published", "failed", "blocked"].includes(t.status));
+    const def = (state.loops || []).find((l) => l.id === loopId) || {};
+    const head = `<div class="section-title" style="margin-top:10px">Live pipeline — ${esc(def.label || loopId)} <span class="muted" style="font-size:11px">(auto-refresh 2s)</span></div>`;
+    if (!active.length) {
+      box.innerHTML = head + `<div class="muted" style="font-size:12px;padding:4px 0">No tasks are currently running this loop.</div>`;
+      return;
+    }
+    const rows = active.map((t) => `
+      <div class="loop-live-row" data-open="${t.id}">
+        <span class="mono" style="font-size:11px">${esc(t.id.slice(0, 8))}</span>
+        <span class="tag" style="font-size:10px">${fmtStatus(t.status)}</span>
+        <span class="muted" style="font-size:11px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.activity || t.stage || "")}</span>
+        <span class="pulse" style="width:7px;height:7px"></span>
+      </div>`).join("");
+    box.innerHTML = head + `<div style="display:flex;flex-direction:column;gap:4px;margin-top:4px">${rows}</div>`;
+    // clicking a live row opens that task's detail modal
+    $$(".loop-live-row", box).forEach((r) => r.addEventListener("click", () => showTask(r.dataset.open)));
+  }).catch(() => {});
+}
+
+function startLoopLive(loopId) {
+  stopLoopLive();
+  if (!loopId) return;
+  const box = $("#loopLive");
+  if (!box) return;
+  box.classList.remove("hidden");
+  renderLoopLive(loopId);                                  // immediate update
+  _loopLiveTimer = setInterval(() => renderLoopLive(loopId), 2000);
 }
 
 const LOOP_DIAGRAMS = {};
@@ -953,11 +1002,11 @@ async function showTaskBody(id, seq) {
     acts.push(`<button class="btn btn-danger" data-reject="${t.id}">✕ Reject</button>`);
   }
   if (t.can_rework) acts.push(`<button class="btn btn-warn" data-rework="${t.id}">✎ Rework</button>`);
-  if (preview && preview.previewable) acts.push(`<button class="btn btn-primary" data-preview="${t.id}">▶ Launch preview</button>`);
+  if (preview && preview.previewable) acts.push(`<button class="btn btn-primary" data-preview="${t.id}" data-preview-url="${esc(preview.url)}">▶ Launch preview</button>`);
   if (t.can_rerun) acts.push(`<button class="btn" data-rerun="${t.id}">↻ Run again</button>`);
   if (t.can_delete) acts.push(`<button class="btn btn-danger" data-delete="${t.id}">🗑 Delete</button>`);
 
-  const liveHtml = live ? renderLive(live) : "";
+  const liveHtml = live ? renderLive(live, t.loop) : "";
   const needsInputHtml = t.needs_input ? `
     <div class="banner banner-warn">
       <strong>⚠ The leader needs your input</strong>
@@ -1019,7 +1068,7 @@ async function showTaskBody(id, seq) {
         let live2 = null;
         try { live2 = await api.get(`/api/tasks/${id}/live`); } catch {}
         const box = $("#taskLiveBox");
-        if (box) { box.innerHTML = live2 ? renderLive(live2) : ""; setTimeout(_initMindMap, 0); }
+        if (box) { box.innerHTML = live2 ? renderLive(live2, t.loop) : ""; setTimeout(_initMindMap, 0); }
         const badge = $("#taskModalStatus");
         if (badge) badge.innerHTML = fmtStatus(t2.status);
         const bar = $("#taskModalProgress");
@@ -1039,13 +1088,21 @@ function renderChatThread(hist) {
 }
 
 // ---- live task view + static mind map (items 3, 8) -------------------------
-function renderLive(live) {
+function renderLive(live, loopId) {
+  const loopTag = loopId ? ` <span class="tag" style="font-size:10px">${esc(loopId)}</span>` : "";
   const flow = (live.flow || []).map((s) => `
     <div class="flow-step flow-${s.state}" title="${esc(s.agent)}"><div class="flow-dot"></div><div class="flow-label">${esc(s.label)}</div></div>`).join(`<div class="flow-arrow">→</div>`);
   const agentLine = live.current_agent ? `
     <div class="live-now"><span class="pulse"></span>
       <strong>${esc(live.current_label || live.current_stage || "")}</strong>
       <span class="muted">— agent: <code>${esc(live.current_agent)}</code></span>
+    </div>` : "";
+  // Loop-aware parallel lanes: swarm-style loops fan the workers out — show
+  // the subtasks as parallel lanes instead of one sequential row.
+  const subs = (live.subtasks || []).length ? `
+    <div class="section-title">Subtasks delegated to workers</div>
+    <div class="sub-lanes">${live.subtasks.map((s) => `
+      <div class="sub-lane"><span class="pulse" style="width:7px;height:7px"></span><code>${esc(s.id)}</code> ${esc(s.title)}</div>`).join("")}
     </div>` : "";
   const thinking = live.thinking ? `
     <div class="section-title">What the agent is thinking</div>
@@ -1054,11 +1111,8 @@ function renderLive(live) {
     <div class="section-title">Commands executed (${live.commands.length})</div>
     <pre class="block" style="max-height:22vh">${live.commands.map((c) =>
       `${c.exit_code === 0 || c.exit_code == null ? "✓" : "✗"} ${esc(String(c.command || c.event || ""))}`).join("\n")}</pre>` : "";
-  const subs = (live.subtasks || []).length ? `
-    <div class="section-title">Subtasks delegated to workers</div>
-    <ul class="clean">${live.subtasks.map((s) => `<li><code>${esc(s.id)}</code> ${esc(s.title)}</li>`).join("")}</ul>` : "";
   return `
-    <div class="section-title">Live pipeline</div>
+    <div class="section-title">Live pipeline${loopTag}</div>
     ${agentLine}
     <div class="flow">${flow}</div>
     ${thinking}
@@ -1183,10 +1237,12 @@ views.ceo = async () => {
   const voiceUi = vcap && vcap.tts ? `
     <div class="flex" style="gap:6px;align-items:center;margin-bottom:10px;font-size:12px">
       <button class="btn btn-sm" id="ceoMic" title="Hold and speak">🎤 Speak</button>
+      <button class="btn btn-sm" id="ceoConv" title="Voice conversation: after the CEO replies aloud the mic re-arms automatically — hands-free turn-taking">🎙 Conversation</button>
+      <span id="ceoSpeakingDot" class="ceo-speaking hidden" title="CEO is speaking"><span></span><span></span><span></span></span>
       <select class="select btn-sm" id="ceoVoice" style="max-width:200px;padding:6px 10px">
         ${(vcap.voices || []).map((v) => `<option value="${v}" ${v === vcap.default_voice ? "selected" : ""}>${esc(v)}</option>`).join("")}
       </select>
-      <span class="muted">JARVIS-style voice. The CEO replies aloud.</span>
+      <span class="muted">The CEO replies aloud, sentence by sentence.</span>
     </div>` : "";
 
   return `
@@ -1230,7 +1286,7 @@ async function ceoSend(text) {
   const confirmDestructive = !!(confirmBox && confirmBox.checked);
   if (input) input.value = "";
   if (btn) btn.disabled = true;
-  if (status) status.textContent = "CEO agent working — reasoning and calling tools…";
+  if (status) status.textContent = "CEO is thinking — reasoning and calling tools…";
   thread.insertAdjacentHTML("beforeend", `<div class="chat-msg chat-user"><div class="chat-role">You</div><div class="chat-content">${esc(msg)}</div></div>`);
   thread.scrollTop = thread.scrollHeight;
   try {
@@ -1238,12 +1294,19 @@ async function ceoSend(text) {
     ceoState.history.push({ role: "user", content: msg });
     ceoState.history.push({ role: "assistant", content: r.reply, actions: r.actions });
     thread.insertAdjacentHTML("beforeend",
-      `<div class="chat-msg chat-assistant"><div class="chat-role">CEO</div><div class="chat-content">${esc(r.reply).replace(/\n/g, "<br>")}</div>${renderCeoActions(r.actions)}</div>`);
+      `<div class="chat-msg chat-assistant"><div class="chat-role">CEO</div><div class="chat-content"></div>${renderCeoActions(r.actions)}</div>`);
+    const bubble = thread.querySelector(".chat-msg:last-child .chat-content");
+    // The reply types out — the CEO feels like it is composing, not dumping.
+    await typeReply(bubble, r.reply);
     const n = (r.actions || []).length;
     if (status) status.textContent = `${n} tool call${n === 1 ? "" : "s"} · ${r.rounds} round${r.rounds === 1 ? "" : "s"}`;
     if (confirmBox) { confirmBox.checked = false; ceoState.confirmDestructive = false; }
-    // JARVIS-style spoken reply
-    speakText(r.reply);
+    // Spoken reply — short segments with pauses, human pacing.
+    speakSegments(r.reply, () => {
+      // Turn-taking: in voice-conversation mode, re-arm the mic so the user
+      // can answer hands-free — a real back-and-forth.
+      if (_ceoConvMode && !_ceoStopSpeaking) toggleCeoMic();
+    });
   } catch (e) {
     if (status) status.textContent = `Error: ${friendlyError(e)}`;
   } finally {
@@ -1252,23 +1315,75 @@ async function ceoSend(text) {
   }
 }
 
-async function speakText(text) {
-  const voice = ($("#ceoVoice") || {}).value || "en-GB-RyanNeural";
-  const clean = String(text || "").replace(/[\[\]]/g, "").slice(0, 500);
-  if (!clean) return;
+// ---- conversational speech: typing + sentence-by-sentence TTS --------------
+async function typeReply(el, text) {
+  if (!el) return;
+  const full = String(text || "");
+  if (!full) { el.innerHTML = "…"; return; }
+  const words = full.split(/(\s+)/);
+  let shown = "";
+  for (const w of words) {
+    if (!el.isConnected) return;              // modal/view went away
+    shown += w;
+    el.innerHTML = esc(shown).replace(/\n/g, "<br>");
+    // breathe at sentence ends so it reads like speech
+    await new Promise((r) => setTimeout(r, /[.!?]["']?\s*$/.test(w) ? 90 : 9));
+  }
+}
+
+let _ceoSpeaking = false;
+let _ceoStopSpeaking = false;
+let _ceoConvMode = false;
+
+function splitSentences(text) {
+  const clean = String(text || "").replace(/[\[\]]/g, "");
+  return clean.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+}
+
+async function speakSegments(text, onDone) {
+  if (_ceoSpeaking) { if (onDone) onDone(); return; }
+  _ceoSpeaking = true; _ceoStopSpeaking = false;
+  const status = $("#cStatus");
+  const dot = $("#ceoSpeakingDot");
+  const segs = splitSentences(text).slice(0, 14);   // hard cap for sanity
+  if (!segs.length) { _ceoSpeaking = false; if (onDone) onDone(); return; }
   try {
-    const buf = await api.audio("/api/voice/speak", { text: clean, voice });
-    const blob = new Blob([buf], { type: "audio/mpeg" });
-    const url = URL.createObjectURL(blob);
-    const a = new Audio(url);
-    a.onended = () => { try { URL.revokeObjectURL(url); } catch {} };
-    a.play().catch(() => {});
+    for (const seg of segs) {
+      if (_ceoStopSpeaking) break;
+      if (status) status.textContent = "CEO speaking…";
+      if (dot) dot.classList.remove("hidden");
+      const voice = ($("#ceoVoice") || {}).value || "";
+      const buf = await api.audio("/api/voice/speak", { text: seg, voice });
+      const blob = new Blob([buf], { type: "audio/mpeg" });
+      const url = URL.createObjectURL(blob);
+      await new Promise((resolve) => {
+        const a = new Audio(url);
+        a.onended = () => { try { URL.revokeObjectURL(url); } catch {} resolve(); };
+        a.onerror = () => { try { URL.revokeObjectURL(url); } catch {} resolve(); };
+        a.play().catch(() => resolve());
+      });
+      if (_ceoStopSpeaking) break;
+      await new Promise((r) => setTimeout(r, 240));  // natural gap between sentences
+    }
   } catch { /* speech is best-effort */ }
+  _ceoSpeaking = false;
+  if (dot) dot.classList.add("hidden");
+  if (status && !_ceoStopSpeaking) status.textContent = "";
+  if (onDone) onDone();
+}
+
+function stopSpeaking() {
+  _ceoStopSpeaking = true;
+  try {
+    // silence whatever segment is mid-play
+    document.querySelectorAll("audio").forEach((a) => { try { a.pause(); } catch {} });
+  } catch {}
 }
 
 let _ceoRec = null;
 function toggleCeoMic() {
   const mic = $("#ceoMic");
+  if (_ceoSpeaking) { stopSpeaking(); }        // talking over the CEO = interrupt
   if (_ceoRec) { _ceoRec.stop(); _ceoRec = null; mic.classList.remove("voice-rec"); mic.textContent = "🎤 Speak"; return; }
   if (!navigator.mediaDevices || !(window.SpeechRecognition || window.webkitSpeechRecognition)) {
     toast("Hold-and-speak needs browser SpeechRecognition (Chrome/Edge).", "err"); return;
@@ -1295,6 +1410,12 @@ function bindCeo() {
   const input = $("#cInput");
   if (input) input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ceoSend(); } });
   const mic = $("#ceoMic"); if (mic) mic.addEventListener("click", toggleCeoMic);
+  const conv = $("#ceoConv");
+  if (conv) conv.addEventListener("click", () => {
+    _ceoConvMode = !_ceoConvMode;
+    conv.classList.toggle("active", _ceoConvMode);
+    toast(_ceoConvMode ? "Voice conversation ON — the mic re-arms after each reply." : "Voice conversation OFF", "info");
+  });
   const clear = $("#cClear");
   if (clear) clear.addEventListener("click", async () => {
     try { await api.del("/api/ceo/history"); } catch {}
@@ -1321,23 +1442,38 @@ function bindCeo() {
 
 // ---- Knowledge Graph ------------------------------------------------------
 let _kgNetwork = null;
+let _kgGraph = null;          // the graph currently rendered
+let _kgActiveHl = null;       // active highlight selector ({kind}|{rel}|null)
+
+const KG_KIND_LABELS = {
+  project: "Project", task: "Task", leader: "Leader", agent: "Agent",
+  worker: "Worker", artifact: "Artifact", memory: "Memory", model: "Model",
+  subtask: "Subtask", note: "Note", human: "Human",
+};
+
 views.graph = async () => {
   let stats = {};
   try { stats = await api.get("/api/knowledge/stats"); } catch {}
   const kinds = stats.by_kind || {};
   const rels = stats.by_relation || {};
+  const legend = Object.entries(KG_KIND_LABELS).map(([k, label]) =>
+    `<div class="kg-legend-item"><span class="kg-swatch" style="background:${_vPalette(k).bg}"></span>${label}</div>`).join("");
+  const kindRows = Object.entries(kinds).map(([k, v]) =>
+    `<button class="kg-stat" data-hl="kind:${esc(k)}"><span>${esc(k)}</span><span class="mono">${v}</span></button>`).join("");
+  const relRows = Object.entries(rels).map(([k, v]) =>
+    `<button class="kg-stat" data-hl="rel:${esc(k)}"><span>${esc(k)}</span><span class="mono">${v}</span></button>`).join("");
   return `
     <div class="kg-wrap">
       <div class="kg-side">
         <input id="kgSearch" class="input kg-search" placeholder="Search the brain…" />
         <div id="kgSearchResults"></div>
+        <div class="section-title" style="margin-top:14px">Legend</div>
+        <div class="kg-legend">${legend}</div>
         <div class="section-title" style="margin-top:14px">Brain stats</div>
-        ${Object.entries(kinds).map(([k, v]) => `<div class="kg-stat"><span>${k}</span><span class="mono">${v}</span></div>`).join("")}
+        ${kindRows || `<div class="muted" style="font-size:12px">No kinds yet.</div>`}
         <div class="section-title" style="margin-top:14px">Relations</div>
-        ${Object.entries(rels).map(([k, v]) => `<div class="kg-stat"><span>${k}</span><span class="mono">${v}</span></div>`).join("")}
-        ${stats.needs_input ? `<div class="kg-stat" style="color:var(--err)"><span>needs input</span><span class="mono">${stats.needs_input.length}</span></div>` : ""}
-        ${stats.orphan_count ? `<div class="kg-stat"><span>orphans</span><span class="mono">${stats.orphan_count}</span></div>` : ""}
-        <div class="hint" style="margin-top:10px">Click a node to walk its neighbourhood.</div>
+        ${relRows || `<div class="muted" style="font-size:12px">No relations yet.</div>`}
+        <div class="hint" style="margin-top:10px">Click a stat or relation to highlight it in the graph · click a node to walk its neighbourhood · <button class="btn btn-ghost btn-sm" id="kgClearHl" style="margin-top:4px">✕ Clear highlight</button></div>
       </div>
       <div class="kg-canvas" id="kgCanvas"></div>
     </div>`;
@@ -1347,6 +1483,7 @@ function _vPalette(kind) {
   const p = {
     project: "#2152ff", task: "#cb0c9f", leader: "#7928ca", agent: "#7928ca",
     worker: "#82d616", artifact: "#ff0080", memory: "#fbcf33", model: "#8392ab",
+    subtask: "#cb0c9f", note: "#17c1e8", human: "#ea0606",
   }[kind];
   return { bg: p || "#8392ab", border: p || "#8392ab" };
 }
@@ -1356,52 +1493,137 @@ function renderKgGraph(canvas, g) {
   const nodes = (g.nodes || []).filter((n) => n && n.id);
   if (!nodes.length) {
     if (_kgNetwork) { try { _kgNetwork.destroy(); } catch {} _kgNetwork = null; }
+    _kgGraph = null; _kgActiveHl = null;
     canvas.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-faint);gap:14px"><div style="font-size:52px">🕸</div><div style="font-size:14px">Nothing in the brain yet.</div></div>`;
     return;
   }
   if (_kgNetwork) { try { _kgNetwork.destroy(); } catch {} _kgNetwork = null; }
   canvas.innerHTML = "";
+  _kgGraph = g;
+  _kgActiveHl = null;
   const degree = {};
   (g.edges || []).forEach((e) => { if (e.from) degree[e.from] = (degree[e.from] || 0) + 1; if (e.to) degree[e.to] = (degree[e.to] || 0) + 1; });
+  const textColor = getComputedStyle(document.documentElement).getPropertyValue("--text").trim() || "#eef1f8";
+  const edgeColor = getComputedStyle(document.documentElement).getPropertyValue("--border-hi").trim() || "#3a4a6b";
   const visNodes = new vis.DataSet(nodes.map((n) => {
     const p = _vPalette(n.kind);
     const raw = n.label || n.id || "";
     const short = raw.length > 22 ? raw.slice(0, 22) + "…" : raw;
     const deg = degree[n.id] || 0;
-    // NOTE: vis.js cannot parse CSS variables in font.color — use a concrete
-    // color (the function reads the theme value at call time).
-    return { id: n.id, label: short, title: `<b>${raw}</b><br>type: ${n.kind} · connections: ${deg}`,
+    return { id: n.id, label: short, title: `<b>${esc(raw)}</b><br>type: ${esc(n.kind)} · connections: ${deg}`,
       shape: "dot", size: 13 + Math.min(deg * 4, 28),
       color: { background: p.bg, border: p.border, highlight: { background: p.bg, border: "#fff" } },
-      font: { color: getComputedStyle(document.documentElement).getPropertyValue("--text").trim() || "#eef1f8" },
+      font: { color: textColor, size: 11 },
       shadow: { enabled: true, size: 6, x: 0, y: 2, color: "rgba(0,0,0,0.3)" } };
   }));
-  const visEdges = new vis.DataSet((g.edges || []).filter((e) => e.from && e.to).map((e, i) => ({ id: i, from: e.from, to: e.to, title: e.relation || "" })));
+  const visEdges = new vis.DataSet((g.edges || []).filter((e) => e.from && e.to).map((e, i) => ({
+    id: i, from: e.from, to: e.to, title: e.relation || "",
+    // smooth animated-feel: continuous curves; color picked up below
+    color: { color: edgeColor, highlight: "#ffffff", opacity: 0.55 },
+    smooth: { type: "continuous", roundness: 0.45 },
+    arrows: { to: { enabled: true, scaleFactor: 0.6 } },
+    width: 1.1, selectionWidth: 2.4, hoverWidth: 1.8,
+  })));
   _kgNetwork = new vis.Network(canvas, { nodes: visNodes, edges: visEdges }, {
-    nodes: { shape: "dot", font: { color: getComputedStyle(document.documentElement).getPropertyValue("--text").trim() || "#eef1f8", size: 11 } },
-    edges: { arrows: { to: { enabled: true, scaleFactor: 0.55 } }, smooth: true, color: { color: getComputedStyle(document.documentElement).getPropertyValue("--border-hi").trim() || "#3a4a6b" } },
-    physics: true,
+    nodes: { shape: "dot", font: { color: textColor, size: 11 } },
+    edges: { color: { color: edgeColor }, smooth: true },
+    interaction: { hover: true, tooltipDelay: 120, hideEdgesOnDrag: false },
+    // physics stays ON for a calm, organic drift — the graph feels alive
+    // instead of freezing into a static picture after stabilization.
+    physics: {
+      enabled: true, stabilization: { iterations: 220 },
+      barnesHut: { gravitationalConstant: -26000, centralGravity: 0.12,
+                   springLength: 130, springConstant: 0.03, damping: 0.12 },
+    },
   });
   _kgNetwork.once("stabilizationIterationsDone", () => {
-    _kgNetwork.setOptions({ physics: { enabled: false } });
-    try { _kgNetwork.fit({ animation: true }); } catch {}
+    try { _kgNetwork.fit({ animation: { duration: 600, easingFunction: "easeInOutQuad" } }); } catch {}
   });
   _kgNetwork.on("click", async (params) => {
-    if (!params.nodes.length) return;
-    const id = params.nodes[0];
-    try { const hood = await api.get(`/api/knowledge/node/${encodeURIComponent(id)}?depth=2`); if (hood && hood.nodes) renderKgGraph(canvas, hood); } catch {}
+    if (params.nodes.length) {
+      const id = params.nodes[0];
+      try {
+        const hood = await api.get(`/api/knowledge/node/${encodeURIComponent(id)}?depth=2`);
+        if (hood && hood.nodes) renderKgGraph(canvas, hood);
+      } catch {}
+      return;
+    }
+    // empty canvas click = clear highlight
+    clearKgHighlight();
   });
 }
+
+// ---- highlight: emphasize nodes/edges matching a kind or relation ----------
+function clearKgHighlight() {
+  _kgActiveHl = null;
+  if (_kgNetwork && _kgGraph) applyKgHighlight(null);
+}
+
+function applyKgHighlight(sel) {
+  if (!_kgNetwork || !_kgGraph) return;
+  _kgActiveHl = sel || null;
+  const g = _kgGraph;
+  const nodes = _kgNetwork.body.data.nodes;
+  const edges = _kgNetwork.body.data.edges;
+  const textColor = getComputedStyle(document.documentElement).getPropertyValue("--text").trim() || "#eef1f8";
+  const edgeColor = getComputedStyle(document.documentElement).getPropertyValue("--border-hi").trim() || "#3a4a6b";
+  const matchNode = new Set();
+  if (sel && sel.kind) {
+    (g.nodes || []).forEach((n) => { if (n.kind === sel.kind) matchNode.add(n.id); });
+  } else if (sel && sel.rel) {
+    (g.edges || []).forEach((e) => {
+      if (e.relation === sel.rel) { if (e.from) matchNode.add(e.from); if (e.to) matchNode.add(e.to); }
+    });
+  }
+  const hasSel = Boolean(sel);
+  const updates = [];
+  (g.nodes || []).forEach((n) => {
+    const p = _vPalette(n.kind);
+    const on = !hasSel || matchNode.has(n.id);
+    updates.push({ id: n.id,
+      color: { background: on ? p.bg : "#3a4157", border: on ? p.border : "#3a4157",
+               highlight: { background: p.bg, border: "#fff" } },
+      font: { color: on ? textColor : "#6a7390", size: 11 },
+      size: on ? 13 + Math.min(((g.edges || []).filter((e) => e.from === n.id || e.to === n.id)).length * 4, 28) : 9,
+      shadow: { enabled: on, size: on ? 8 : 2, x: 0, y: 2, color: "rgba(0,0,0,0.35)" } });
+  });
+  nodes.update(updates);
+  const eUpdates = [];
+  (g.edges || []).filter((e) => e.from && e.to).forEach((e, i) => {
+    const on = !hasSel ? true
+      : (sel.rel ? e.relation === sel.rel
+         : (matchNode.has(e.from) && matchNode.has(e.to)));
+    eUpdates.push({ id: i,
+      color: { color: on ? edgeColor : "#2b3145", highlight: "#ffffff", opacity: on ? 0.9 : 0.18 },
+      width: on ? (sel.rel ? 2.6 : 1.6) : 0.7 });
+  });
+  edges.update(eUpdates);
+}
+
+function highlightKg(sel) {
+  if (!_kgGraph) { toast("Nothing in the graph yet to highlight.", "info"); return; }
+  applyKgHighlight(sel);
+}
 function bindGraph() {
-  const canvas = $("#kgCanvas");
+  const canvas = $(".kg-canvas");
   if (!canvas) return;
-  // Delay until the view is laid out (the canvas has its fixed height) so vis
-  // draws into real dimensions instead of a 0-height flex box.
-  setTimeout(() => {
+  const doRender = () => {
     api.get("/api/knowledge")
       .then((g) => renderKgGraph(canvas, g))
       .catch((e) => { canvas.innerHTML = `<div class="empty"><div class="big">⚠</div>${esc(e && e.message || String(e))}</div>`; });
-  }, 80);
+  };
+  // Delay until the view is laid out (the canvas has its fixed height) so vis
+  // draws into real dimensions instead of a 0-height flex box.
+  setTimeout(doRender, 80);
+  // Brain stats + Relations highlight buttons (delegated: rows are re-rendered)
+  canvas.closest(".kg-wrap").addEventListener("click", (e) => {
+    const hl = e.target.closest("[data-hl]");
+    if (!hl) return;
+    const [kind, val] = hl.dataset.hl.split(":");
+    highlightKg(kind === "kind" ? { kind: val } : { rel: val });
+  });
+  const clearBtn = $("#kgClearHl");
+  if (clearBtn) clearBtn.addEventListener("click", () => { clearKgHighlight(); if (canvas) doRender(); });
   const search = $("#kgSearch");
   if (search) search.addEventListener("input", async (e) => {
     const q = e.target.value.trim(); const box = $("#kgSearchResults");
@@ -1492,8 +1714,19 @@ function bindTaskActions(root = document) {
   }));
   $$("[data-preview]", root).forEach((b) => b.addEventListener("click", async (e) => {
     e.stopPropagation();
+    // Open the preview INSIDE a modal iframe — the real served output, no
+    // popup (window.open('/preview/<id>') without the entry file 404'd and
+    // popup blockers killed the tab entirely).
+    const url = b.dataset.previewUrl || `/preview/${b.dataset.preview}/index.html`;
     const pid = b.dataset.preview;
-    window.open(`/preview/${pid}`, "_blank");
+    openModal(`
+      <button class="modal-close" onclick="closeLooperModal()">×</button>
+      <h2>Preview — task ${esc(pid.slice(0, 8))} <span class="muted" style="font-size:12px">(live build output)</span></h2>
+      <div style="margin-top:12px">
+        <iframe src="${esc(url)}" sandbox="allow-scripts allow-forms allow-same-origin"
+          style="width:100%;height:58vh;border:1px solid var(--border);border-radius:10px;background:#fff"
+          title="Task preview"></iframe>
+      </div>`);
   }));
   $$("[data-file]", root).forEach((b) => b.addEventListener("click", async (e) => {
     e.stopPropagation();
@@ -1554,6 +1787,9 @@ function bindViewEvents() {
         const sel = state.loops.find((l) => l.id === lo.value);
         if (lh) lh.textContent = sel ? sel.summary : "";
         renderLoopDiagram(lo.value);
+        // The Live Pipeline follows the SELECTED loop — immediate update on
+        // change, then a 2s poll of tasks actually running that loop.
+        startLoopLive(lo.value);
       }
     };
     sp.addEventListener("change", upd);

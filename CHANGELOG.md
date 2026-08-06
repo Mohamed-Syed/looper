@@ -4,6 +4,38 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.2.0] — 2026-08-06
+
+UI overhaul round (6 items from the user's screenshot review).
+
+### Added
+- **Knowledge Graph overhaul**: color legend in the side panel; every Brain
+  stat and Relation is clickable; selecting one smoothly highlights the
+  matching nodes/connections (others dim) with a clear-highlight control;
+  edges are smooth continuous curves with arrowheads, hover tooltips, and
+  the physics stays gently alive instead of freezing.
+- **Live Pipeline follows the selected loop**: the New Task form now shows a
+  live pipeline panel under the loop diagram — tasks actually running the
+  SELECTED loop, auto-refreshing every 2s and re-rendering immediately on
+  selection change. Task-modal live views are loop-aware (loop tag + parallel
+  subtask lanes).
+- **CEO conversational mode**: replies type out as if composing; speech is
+  sentence-by-sentence with natural pauses (warm default voice
+  en-US-JennyNeural, slower rate); a voice-conversation mode re-arms the mic
+  after each reply for hands-free turn-taking; animated waveform indicator;
+  interrupting the CEO stops it mid-sentence; the persona prompt now demands
+  conversational, human-sounding replies (no bullet dumps).
+
+### Changed
+- **Looper icon**: perfect circle with a stationary gradient ring; only the
+  inner ⟳ arrow rotates while the engine runs.
+- **Sidebar nav**: more spacing between icons (gap 4→8px, item padding up).
+- **Launch Preview fixed**: opened a broken `/preview/<id>` URL in a popup
+  (404 + popup-blocked). Now opens the real served output
+  (`/preview/<id>/index.html`) inside a modal iframe.
+
+Verified in real Chrome (CDP) + Cypress 15/15 + 11/11 suites.
+
 ## [v2.1.5] — 2026-08-06
 
 Pipeline de-blocker: task #10000003 was stuck in `verifying` for ~10 cycles;
