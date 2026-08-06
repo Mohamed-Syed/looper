@@ -165,12 +165,15 @@ class Store:
 
     def answer(self, task_id: str, description: str, activity: str) -> bool:
         """Atomically apply a user answer: succeeds only while the task is
-        still parked in `needs_input`. Guards against duplicate answers and
-        concurrent resumes (the loser gets rowcount 0 and can return 409)."""
+        still parked in `needs_input`. The status flip OUT of needs_input is
+        part of the same UPDATE, so a duplicate/concurrent answer finds
+        status != needs_input and loses cleanly (rowcount 0 -> 409) instead
+        of being applied twice."""
         with self._db() as conn:
             cur = conn.execute(
                 "UPDATE tasks SET description=?, question='', result='',"
-                " activity=?, updated_at=? WHERE id=? AND status='needs_input'",
+                " status='pending', attempts=0, activity=?, updated_at=?"
+                " WHERE id=? AND status='needs_input'",
                 (description, activity, time.time(), task_id))
             return cur.rowcount > 0
 
