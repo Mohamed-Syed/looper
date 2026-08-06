@@ -39,19 +39,7 @@
         </div>
       </div>
 
-      <div class="side-status">
-        <div class="side-status-head">
-          <span id="sideEngineDot" class="dot dot-off"></span>
-          <span class="side-status-title">SYSTEM STATUS</span>
-          <span id="sideEngineState" class="side-status-state">stopped</span>
-        </div>
-        <div id="sideStats" class="side-stats">
-          <span>— in flight</span><span>— waiting</span><span>— published</span>
-        </div>
-      </div>
-
       <nav class="nav">
-        <div class="nav-caption">NAVIGATION</div>
         <button class="nav-item active" data-view="dashboard"><span>◇</span> Dashboard</button>
         <button class="nav-item" data-view="tasks"><span>☰</span> Tasks</button>
         <button class="nav-item" data-view="monitor"><span>⚡</span> Monitor</button>
@@ -71,18 +59,18 @@
           <button id="engineStart" class="btn btn-primary btn-sm">Start</button>
           <button id="engineStop" class="btn btn-ghost btn-sm" disabled>Stop</button>
         </div>
-        <div class="sidebar-foot">
-          <div id="userRow" class="user-row hidden">
-            <span class="user-name" title="Signed-in operator">👤 <span id="userName"></span></span>
-            <button id="signOut" class="btn btn-ghost btn-sm" title="Sign out">Sign out</button>
-          </div>
+      </div>
+      <div class="sidebar-foot">
+        <div id="userRow" class="user-row hidden">
+          <span class="user-name" title="Signed-in operator">👤 <span id="userName"></span></span>
+          <button id="signOut" class="btn btn-ghost btn-sm" title="Sign out">Sign out</button>
+        </div>
+        <div class="foot-controls">
           <button id="themeToggle" class="theme-toggle" title="Toggle light / dark">
             <span class="theme-icon">🌙</span><span class="theme-label">Dark</span>
           </button>
           <button id="authTokenBtn" class="theme-toggle"
-                  title="Set access token (only needed if the server was started with WEB_AUTH_TOKEN)">
-            <span class="theme-icon">🔑</span><span class="theme-label">Access token</span>
-          </button>
+                  title="Set access token (only needed if the server was started with WEB_AUTH_TOKEN)">🔑</button>
           <span id="wsStatus" class="ws-status ws-down" title="live connection">● live</span>
         </div>
       </div>
@@ -109,6 +97,6 @@
 
   <script src="/vis-network.min.js"></script>
   <script src="/apexcharts.min.js"></script>
-  <script type="module" src="/app.js?v=20260806n"></script>
+  <script type="module" src="/app.js?v=20260806o"></script>
 </body>
 </html>

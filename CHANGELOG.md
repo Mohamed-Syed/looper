@@ -4,6 +4,18 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.4.1] — 2026-08-06
+
+### Fixed
+- **Removed the unrequested sidebar SYSTEM STATUS card and NAVIGATION
+  caption** (added in v2.3.1 to fill the dead zone — the user did not ask
+  for them). The navigation now sits directly under the brand (no gap) and
+  absorbs the middle space, keeping the engine block pinned at the bottom.
+- **Engine area made proper**: the ENGINE panel is now a clean card
+  (border, radius, panel background) with equal-width Start/Stop buttons;
+  the footer is a tidy layout — signed-in user row on top, then a compact
+  controls row (theme · access token · live status).
+
 ## [v2.4.0] — 2026-08-06
 
 ### Added
