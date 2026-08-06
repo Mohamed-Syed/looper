@@ -28,9 +28,9 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect, UploadFile, File
 from pydantic import BaseModel, Field
 
-from loopeng.providers import ASSISTANT_LEADER_ALIAS
+from loopeng.providers import ASSISTANT_LEADER_ALIAS, CEO_LEADER_ALIAS
 
-from . import ceo, config_writer, services, shell
+from . import ceo, config_writer, services, shell, voice
 from .events import bus
 
 router = APIRouter(prefix="/api")
@@ -40,6 +40,7 @@ class SubmitBody(BaseModel):
     project: str
     description: str = Field(min_length=1)
     verify: list[str] = Field(default_factory=list)
+    loop: str | None = None
 
 
 class RejectBody(BaseModel):
@@ -96,6 +97,13 @@ def overview(request: Request, since: float | None = None,
 @router.get("/projects")
 def projects():
     return services.list_projects()
+
+
+@router.get("/loops")
+def loops_list():
+    """The execution-loop catalogue for the New Task dropdown (see loopeng/loops.py)."""
+    from loopeng import loops
+    return loops.all_loops()
 
 
 @router.get("/models")
@@ -211,7 +219,8 @@ def traces(limit: int = 200):
 @router.post("/tasks", status_code=201)
 def submit(body: SubmitBody):
     try:
-        return services.submit_task(body.project, body.description, body.verify)
+        return services.submit_task(body.project, body.description, body.verify,
+                                    body.loop)
     except KeyError as exc:
         raise HTTPException(404, str(exc))
     except ValueError as exc:
@@ -318,6 +327,16 @@ def clear_tasks(project: str | None = None, status: str | None = None):
 def rerun_task(task_id: str):
     try:
         return services.rerun_task(task_id)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@router.post("/tasks/{task_id}/cancel")
+def cancel_task(task_id: str):
+    try:
+        return services.cancel_task(task_id)
     except KeyError as exc:
         raise HTTPException(404, str(exc))
     except ValueError as exc:
@@ -518,7 +537,7 @@ def shell_deny(request_id: str):
 
 class CeoChatBody(BaseModel):
     message: str = Field(min_length=1)
-    model: str = ASSISTANT_LEADER_ALIAS
+    model: str = CEO_LEADER_ALIAS
     # Per-request human-in-the-loop gate for irreversible operations. Defaults
     # to False even when LOOP_CEO_ALLOW_WRITES is on.
     confirm_destructive: bool = False
@@ -564,6 +583,51 @@ async def ceo_chat(request: Request, body: CeoChatBody):
                               engine_status=_engine(request).status())
     except RuntimeError as exc:
         raise HTTPException(502, str(exc))
+
+
+# ---- voice (JARVIS-style spoken conversations with the CEO agent, item 4) --
+
+class VoiceBody(BaseModel):
+    text: str = Field(min_length=1)
+    voice: str = voice.DEFAULT_VOICE
+
+
+@router.get("/voice")
+def voice_capabilities():
+    """Capability banner for the CEO voice UI: TTS availability + voices."""
+    return {"tts": voice.tts_available(), "voices": voice.voices(),
+            "default_voice": voice.DEFAULT_VOICE}
+
+
+@router.post("/voice/speak")
+async def voice_speak(body: VoiceBody):
+    """Text -> speech (MP3). The CEO's reply is read back through here."""
+    try:
+        audio = await voice.speak(body.text, voice=body.voice)
+    except RuntimeError as exc:
+        raise HTTPException(501, str(exc))
+    from fastapi.responses import Response
+    return Response(content=audio, media_type="audio/mpeg")
+
+
+@router.post("/voice/transcribe")
+async def voice_transcribe(file: UploadFile = File(...)):
+    """Audio -> text. Best-effort via a gateway transcription endpoint; returns
+    a clean not-available so the UI falls back to the browser Web Speech API."""
+    try:
+        from loopeng.gateway.openai_compatible import OpenAICompatibleGateway
+        from loopeng.config import load as _load
+        gw = OpenAICompatibleGateway(_load().gateway)
+        try:
+            result = await voice.transcribe_audio(file, gateway_client=gw)
+        finally:
+            try:
+                await gw.aclose()
+            except Exception:  # noqa: BLE001
+                pass
+        return result
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "text": ""}
 
 
 # ---- engine control -------------------------------------------------------

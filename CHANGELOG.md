@@ -4,6 +4,58 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.1.0] — 2026-08-06
+
+Enterprise-grade console refactor: consolidated modules, an execution-loop
+selector with animated flow diagrams, JARVIS-style voice for the CEO agent,
+a pinned stable address, and the DeepSeek V4 model stack.
+
+### Added
+
+- **Execution-loop registry** (`loopeng/loops.py`): five orchestrations —
+  `linear` (the legacy pipeline, unchanged and still the default),
+  `plan_review` (approval gate before build), `swarm` (parallel workers that
+  merge), `supervisor` (reflection feedback loop), `progressive`
+  (milestone-by-milestone). The chosen loop is persisted per task (new
+  `loop` column + migration) and threaded into the leader's plan directive —
+  the verify-gate + approval safety contract holds for every strategy.
+- **Loop selector UI**: the Tasks "New Task" card has a "Please choose…"
+  execution-loop dropdown; picking a loop reveals an animated flow diagram
+  (staggered pulsing stage dots, sliding arrows, glowing gates, breathing
+  supervisor feedback loop — pure CSS keyframes, no library).
+- **CEO agent voice** (`webapp/voice.py`): JARVIS-style spoken replies via
+  `edge-tts` (default `en-GB-RyanNeural`, no cloud key), and speech-to-text
+  through the gateway's OpenAI-compatible `/audio/transcriptions` endpoint.
+  The CEO chat gains a mic + speak UI; clean degradation when TTS/STT is
+  unavailable.
+- **Cancel in-flight task**: a 🛑 Cancel button on any running task, backed
+  by a cancel endpoint that rejects re-cancellation (409) and records a
+  terminal `Cancelled by user.` result.
+- New suites: `tests/test_loops`, `tests/test_voice`; `edge-tts` added to
+  `requirements.txt`.
+
+### Changed
+
+- **DeepSeek V4 stack**: tier aliases in `loopeng/providers.py`
+  (`CEO_LEADER_ALIAS` / `LEADER_ALIAS` / `REVIEWER_ALIAS` →
+  `deepseek-v4-pro`; `SUBAGENT_ALIAS` → `deepseek-v4-flash`);
+  `config/litellm.yaml` rewritten around V4 with fallbacks; project YAMLs
+  pinned `leader: deepseek-v4-pro` / `worker: deepseek-v4-flash`;
+  `platform.yaml` reviewer model defaulted to V4 Pro.
+- **Console UX overhaul** (Material-UI-Soft-inspired theme, violet dropped):
+  Live Feed, Memory, Assistant modules and the standalone New Task page
+  removed; Models and Providers consolidated into a single Models view
+  (execution-loop cards + model registry + provider cards); dashboard stat
+  cards now drill down to the filtered task list on click; published-files
+  list collapsed in the task row.
+- **Stable address**: the console binds `127.0.0.1:8080` by default
+  (`WEB_HOST`/`WEB_PORT` envs), with launchers `start-console.sh` /
+  `start-console.cmd` (LAN `0.0.0.0:8080`) and `show-ip.cmd` (prints the
+  current LAN IP). LAN DHCP changes — not the localhost URL — were the
+  "changing IP" the console showed.
+- Knowledge-graph canvas given a fixed pixel height so vis.js renders
+  reliably (flex min-height containers collapse to 0 at creation).
+
 ## [v2.0.0] — 2026-08-03
 
 Looper v2 — the autonomous coding pipeline grows a full web console, a CEO

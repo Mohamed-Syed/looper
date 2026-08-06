@@ -7,8 +7,8 @@ secure your code — you approve before anything ships.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
-[![Dependencies: 2](https://img.shields.io/badge/dependencies-httpx%20%2B%20PyYAML-green.svg)](requirements.txt)
-[![Bandit: 0 findings](https://img.shields.io/badge/bandit-0%20findings-brightgreen.svg)](SECURITY.md)
+[![Dependencies: 2](https://img.shields.io/badge/core%20deps-httpx%20%2B%20PyYAML-green.svg)](requirements.txt)
+[![Bandit: high 0](https://img.shields.io/badge/bandit-high%200%2Fmedium%201-brightgreen.svg)](SECURITY.md)
 
 </div>
 
@@ -102,15 +102,50 @@ simply wait in the queue.)*
 
 ## Web console
 
-Prefer a browser to the CLI? Looper ships a full web console — a dark-themed
+Prefer a browser to the CLI? Looper ships a full web console — an enterprise
 dashboard that exposes every capability above (submit, live status, the approval
-gate, per-project memory, the model registry, and a live event feed) and runs
-the autonomous engine **in-process**, so you start/stop it with a button.
+gate, per-project memory, the model registry + provider keys, live agent
+monitoring with charts, the knowledge graph, and a voice-enabled CEO agent)
+and runs the autonomous engine **in-process**, so you start/stop it with a
+button. Each task also exposes an **execution-loop selector** — pick how a task
+is orchestrated (linear pipeline by default, or plan-then-review, swarm,
+supervisor reflections, or progressive refinement).
 
 ```bash
 pip install -r requirements.txt -r requirements-web.txt
 python -m webapp                       # http://localhost:8080
 ```
+
+**Stable address, port & reaching it from other devices.** The console's port
+is fixed at **8080**. By default it binds **`127.0.0.1` only** — that URL
+(`http://127.0.0.1:8080`) never changes and always works on this laptop. To also
+reach it from other devices on your network, use the included launchers, which
+bind **`0.0.0.0:8080`**:
+
+```bash
+./start-console.sh      # git-bash / WSL: binds 0.0.0.0:8080
+# or double-click start-console.cmd on Windows
+./show-ip.cmd           # prints your current LAN IP to open it from elsewhere
+```
+
+The LAN address (e.g. `http://192.168.1.210:8080`) is assigned by your
+router's DHCP and **can change when you reconnect or switch networks** — that is
+the address that "keeps changing". Three ways to make it permanent:
+1. **Laptop only (always stable):** use `http://127.0.0.1:8080` — never changes.
+2. **Router reservation (stable on one home network):** in your router set a
+   DHCP reservation for this laptop so its LAN IP never changes there.
+3. **Truly static across all networks (needs admin, one-time):** add a permanent
+   loopback-alias IP and bind the console to it, run once as Administrator:
+   ```
+   netsh interface ipv4 add address name="Loopback" address=192.168.50.10 mask=255.255.255.0
+   set WEB_HOST=192.168.50.10   &   set WEB_PORT=8080   &   .venv\Scripts\python.exe -m webapp
+   ```
+   then open `http://192.168.50.10:8080` — an IP that never changes on this
+   laptop regardless of Wi-Fi/DHCP.
+
+> **Security note:** binding `0.0.0.0` exposes the console on your current
+> network. Looper has **no built-in authentication**, so only do this on a
+> trusted network. `python -m webapp` (localhost-only) is the safe default.
 
 Or bring up the whole stack (Ollama + LiteLLM gateway + console) under Docker /
 WSL2:
@@ -135,21 +170,26 @@ To change who leads a project:
 
 ```yaml
 # config/projects/project1.yaml
-leader: gpt-leader        # or claude-leader | gemini-leader | groq-free-leader | llama-local
-worker: qwen-coder-local
+leader: deepseek-v4-pro      # or claude-leader | gpt-leader | gemini-leader | local
+worker: deepseek-v4-flash    # sub-agents / workers
 require_approval: true
 ```
 
 No code change. No rebuild. New model released next year? Add one entry to the
 registry — the application never learns its name.
 
+The **primary stack (2026-08-06)** is DeepSeek V4: **V4 Pro** leads the CEO
+agent and every project leader (deep reasoning, 1M context); **V4 Flash** is
+the fast, cheap default worker / sub-agent. Legacy OpenRouter/Claude/GPT/Gemini
+aliases are retained and selectable per project.
+
 ## Three isolated projects out of the box
 
-| Project | Leader | Isolation |
-|---|---|---|
-| `project1` | `claude-leader` | own queue namespace, workspaces, outputs, memory |
-| `project2` | `groq-free-leader` | independent leader, concurrency, verify commands |
-| `project3` | `llama-local` | fully offline |
+| Project | Leader | Worker | Isolation |
+|---|---|---|---|
+| `project1` | `deepseek-v4-pro` | `deepseek-v4-flash` | own queue namespace, workspaces, outputs, memory |
+| `project2` | `deepseek-v4-pro` | `deepseek-v4-flash` | independent config, concurrency, verify commands |
+| `project3` | `deepseek-v4-pro` | `deepseek-v4-flash` | independent config |
 
 Add a fourth by copying a YAML file.
 
@@ -244,8 +284,8 @@ Stated plainly, because a README that oversells is useless:
   context-expensive on very large files, and a project targets one repository.
 - **It executes model-generated code** when running your tests. Read
   [`SECURITY.md`](SECURITY.md) and prefer a container for anything untrusted.
-- **No web console and no completion-time estimates.** Management is CLI + files;
-  you learn a task finished from a notification.
+- **No completion-time estimates.** You learn a task finished from a
+  notification or the console's Monitor view.
 
 ## Requirements
 

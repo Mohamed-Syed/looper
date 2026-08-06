@@ -53,7 +53,7 @@ from typing import Any, Callable
 from loopeng.config import load
 from loopeng.gateway.openai_compatible import GatewayError, OpenAICompatibleGateway
 from loopeng.observability import trace
-from loopeng.providers import ASSISTANT_LEADER_ALIAS
+from loopeng.providers import CEO_LEADER_ALIAS
 
 from . import config_writer, services
 
@@ -166,8 +166,8 @@ def _t_recent_traces(limit: int = 40) -> Any:
 
 
 def _t_submit_task(project: str, description: str,
-                   verify: list[str] | None = None) -> Any:
-    return services.submit_task(project, description, verify)
+                   verify: list[str] | None = None, loop: str | None = None) -> Any:
+    return services.submit_task(project, description, verify, loop=loop)
 
 
 def _t_approve_task(task_id: str) -> Any:
@@ -288,7 +288,8 @@ TOOLS: dict[str, tuple[Callable[..., Any], str, dict]] = {
         "type": "object", "properties": {
             "project": {"type": "string"},
             "description": {"type": "string"},
-            "verify": {"type": "array", "items": {"type": "string"}}},
+            "verify": {"type": "array", "items": {"type": "string"}},
+            "loop": {"type": "string"}},
         "required": ["project", "description"]}),
     "approve_task": (_t_approve_task, WRITE, {
         "type": "object", "properties": {"task_id": {"type": "string"}},
@@ -550,7 +551,7 @@ def _live_snapshot(engine_status: dict | None = None) -> str:
 # Agent loop
 # ---------------------------------------------------------------------------
 
-async def chat(message: str, *, model: str = ASSISTANT_LEADER_ALIAS,
+async def chat(message: str, *, model: str = CEO_LEADER_ALIAS,
                allow_writes: bool | None = None,
                confirm_destructive: bool = False,
                engine_status: dict | None = None) -> dict:
@@ -662,5 +663,5 @@ def status() -> dict:
         "max_rounds": MAX_ROUNDS,
         "max_tool_calls": MAX_TOOL_CALLS,
         "audit_log": str(_audit_path()),
-        "model": ASSISTANT_LEADER_ALIAS,
+        "model": CEO_LEADER_ALIAS,
     }

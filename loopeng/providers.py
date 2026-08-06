@@ -112,8 +112,11 @@ PROVIDERS: dict[str, Provider] = {
         api_base="https://api.deepseek.com",
         env_key="DEEPSEEK_API_KEY",
         hint="Get a key at https://platform.deepseek.com",
-        example_models=("deepseek-chat", "deepseek-reasoner"),
+        example_models=("deepseek-v4-pro", "deepseek-v4-flash"),
         litellm_prefix="deepseek",
+        notes="Primary platform stack (2026-08-06): V4 Pro = leaders/CEO, "
+              "V4 Flash = sub-agents. Legacy deepseek-chat/reasoner retired "
+              "2026-07-24.",
     ),
     PROVIDER_MOONSHOT: Provider(
         id=PROVIDER_MOONSHOT, label="Moonshot (Kimi)",
@@ -265,25 +268,57 @@ def build_model_string(provider_id: str, model_name: str) -> str:
     return f"{prefix}/{model_name}"
 
 
-# ---------------------------------------------------------------------------
-# Well-known model aliases (the 'assistant' leader + worker presets)
-# ---------------------------------------------------------------------------
-# The assistant leader you asked for: OpenAI's open-weight GPT-OSS-120b,
-# reached through OpenRouter (one key, no self-hosting required).
-ASSISTANT_LEADER_ALIAS = "assistant-leader"          # alias used in litellm.yaml
-ASSISTANT_LEADER_MODEL = "openrouter/openai/gpt-oss-120b"
+# ===========================================================================
+# Well-known model aliases — the tiers that drive the whole platform.
+#
+# ARCHITECTURE (extensible by design): the platform reasons in terms of MODEL
+# TIERS, not hard-coded model ids. Each tier maps to a LiteLLM alias in
+# config/litellm.yaml; swapping the underlying model later is a ONE-LINE change
+# in that file (plus a project relaunch), with zero app-code changes. To add a
+# NEW tier (e.g. a "frontier" tier for a top-of-the-line model), add an alias
+# in config/litellm.yaml + a MODEL_PRESETS row here + reference it in the
+# relevant project/agent config.
+#
+#   CEO_LEADER_ALIAS      -> the CEO orchestrator agent (DeepSeek V4 Pro)
+#   LEADER_ALIAS          -> every project's LEADER (DeepSeek V4 Pro)
+#   SUBAGENT_ALIAS        -> every project's WORKER / sub-agent (V4 Flash)
+#   REVIEWER_ALIAS        -> the security/review gate (DeepSeek V4 Pro)
+# ===========================================================================
 
-# Worker preset (balanced coder). Override per project in config.
-DEFAULT_WORKER_ALIAS = "coder-worker"
-DEFAULT_WORKER_MODEL = "openrouter/qwen/qwen3-coder"  # strong, cheap, OpenRouter
+# ---- DEEPSEEK V4 (primary product decision, 2026-08-06) ------------------
+# V4 Pro = the lead agent (deep reasoning, agentic coding SOTA, 1M ctx).
+# V4 Flash = the fast/cheap sub-agent (near-Pro reasoning on simple tasks).
+# Both are served by the standard DeepSeek API (OpenAI-compatible).
+DEEPSEEK_V4_PRO_ALIAS = "deepseek-v4-pro"            # alias in litellm.yaml
+DEEPSEEK_V4_PRO_MODEL = "deepseek/deepseek-v4-pro"   # -> LiteLLM routing string
+DEEPSEEK_V4_FLASH_ALIAS = "deepseek-v4-flash"
+DEEPSEEK_V4_FLASH_MODEL = "deepseek/deepseek-v4-flash"
+
+# ---- Canonical tier aliases (single source for app code) ------------------
+CEO_LEADER_ALIAS = DEEPSEEK_V4_PRO_ALIAS     # CEO agent
+LEADER_ALIAS = DEEPSEEK_V4_PRO_ALIAS         # every project leader
+SUBAGENT_ALIAS = DEEPSEEK_V4_FLASH_ALIAS     # every worker / sub-agent
+REVIEWER_ALIAS = DEEPSEEK_V4_PRO_ALIAS       # security reviewer
+ASSISTANT_LEADER_ALIAS = DEEPSEEK_V4_PRO_ALIAS  # legacy alias kept for the chat surfaces
+ASSISTANT_LEADER_MODEL = DEEPSEEK_V4_PRO_MODEL
+
+# Worker preset. Override per project in config.
+DEFAULT_WORKER_ALIAS = DEEPSEEK_V4_FLASH_ALIAS
+DEFAULT_WORKER_MODEL = DEEPSEEK_V4_FLASH_MODEL
 
 # Built-in alias -> (provider_id, model_name) so the console can show friendly
-# names and the gateway only ever sees the final routed string.
+# names and the gateway only ever sees the final routed string. This is the
+# extensible registry: add any future tier/model here (+ litellm.yaml).
 MODEL_PRESETS: dict[str, tuple[str, str]] = {
-    ASSISTANT_LEADER_ALIAS: (PROVIDER_OPENROUTER, "openai/gpt-oss-120b"),
-    DEFAULT_WORKER_ALIAS: (PROVIDER_OPENROUTER, "qwen/qwen3-coder"),
+    # DeepSeek V4 — the current primary stack.
+    DEEPSEEK_V4_PRO_ALIAS: (PROVIDER_DEEPSEEK, "deepseek-v4-pro"),
+    DEEPSEEK_V4_FLASH_ALIAS: (PROVIDER_DEEPSEEK, "deepseek-v4-flash"),
+    # Retention of the prior OpenRouter leaders as selectable options.
+    "coder-worker": (PROVIDER_OPENROUTER, "qwen/qwen3-coder"),
+    "hy3-worker": (PROVIDER_OPENROUTER, "cohere/north-mini-code:free"),
+    "assistant-leader": (PROVIDER_DEEPSEEK, "deepseek-v4-pro"),
     "claude-leader": (PROVIDER_ANTHROPIC, "claude-opus-4"),
     "gpt-leader": (PROVIDER_OPENAI, "gpt-4o"),
     "gemini-leader": (PROVIDER_GOOGLE, "gemini-2.0-pro"),
-    "deepseek-leader": (PROVIDER_DEEPSEEK, "deepseek-chat"),
+    "deepseek-leader": (PROVIDER_DEEPSEEK, "deepseek-v4-pro"),
 }

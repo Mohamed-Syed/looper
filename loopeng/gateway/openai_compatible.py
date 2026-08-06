@@ -7,6 +7,8 @@ stays a thin, stable adapter so the app never depends on a vendor SDK.
 
 from __future__ import annotations
 
+import os
+
 import httpx
 
 from ..config import GatewayCfg
@@ -116,6 +118,32 @@ class OpenAICompatibleGateway(Gateway):
         raise GatewayError(
             f"gateway tool-call for model '{model}' failed after "
             f"{self._cfg.max_retries + 1} attempts: {last_exc}")
+
+    async def transcribe_audio(self, filename: str, data: bytes) -> str:
+        """Transcribe an audio blob via an OpenAI-compatible /audio/transcriptions
+        endpoint, if the gateway exposes one (e.g. a Whisper model routed through
+        the proxy). Raises GatewayError when the endpoint is missing/errors, so
+        the caller can degrade to the browser-based SpeechRecognition path."""
+        model = os.environ.get("STT_MODEL", "whisper-1")
+        files = {"file": (filename or "audio.webm", data, "application/octet-stream")}
+        last_exc: Exception | None = None
+        for attempt in range(self._cfg.max_retries + 1):
+            try:
+                resp = await self._client.post(
+                    "/audio/transcriptions",
+                    data={"model": model, "response_format": "json"},
+                    files=files)
+                resp.raise_for_status()
+                text = (resp.json().get("text") or "").strip()
+                trace("gateway.transcribe", model=model, chars=len(text))
+                return text
+            except (httpx.HTTPError, KeyError, IndexError) as exc:
+                last_exc = exc
+                trace("gateway.transcribe.error", model=model, attempt=attempt,
+                      error=f"{type(exc).__name__}: {exc}")
+        raise GatewayError(
+            f"transcription failed after {self._cfg.max_retries + 1} attempts: "
+            f"{last_exc}")
 
     async def aclose(self) -> None:
         await self._client.aclose()

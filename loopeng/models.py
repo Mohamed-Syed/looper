@@ -25,6 +25,10 @@ from typing import Any
 # here and notifies the user instead of failing. The user answers in the leader
 # chat and the task resumes from where it left off.
 TERMINAL_STATES = {"published", "failed", "blocked"}
+
+def _task_can_cancel(status: str) -> bool:
+    """Cancel if the task is not yet terminal and not waiting for approval."""
+    return status not in TERMINAL_STATES and status != "awaiting_approval"
 PAUSED_STATES = {"awaiting_approval", "approved", "needs_input"}
 
 # Ordered pipeline stages, for the live task view's flow diagram. Each entry is
@@ -76,6 +80,7 @@ class Task:
     agent: str = ""           # which agent owns the current stage
     thinking: str = ""        # latest model reasoning excerpt (live view)
     question: str = ""        # leader's question when status == needs_input
+    loop: str = "linear"      # execution-loop strategy (see loopeng/loops.py)
     created_at: float = 0.0
     updated_at: float = 0.0
 
@@ -101,6 +106,7 @@ class Task:
             agent=row["agent"] if has("agent") else "",
             thinking=row["thinking"] if has("thinking") else "",
             question=row["question"] if has("question") else "",
+            loop=row["loop"] if has("loop") else "linear",
             created_at=row["created_at"] if has("created_at") else 0.0,
             updated_at=row["updated_at"] if has("updated_at") else 0.0,
         )

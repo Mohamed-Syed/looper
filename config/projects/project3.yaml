@@ -1,9 +1,10 @@
-# Project 3 — independent leader; local/offline leader example.
+# Project 3 — its own workflow and its own leader model (independent of others).
+# Product decision 2026-08-06: leader = DeepSeek V4 Pro, worker = V4 Flash.
 id: project3
 name: "Project 3"
-leader: assistant-leader       # openrouter/openai/gpt-oss-120b — uniform across projects 1/2/3, by design
-worker: hy3-worker
-worker_concurrency: 2
+leader: deepseek-v4-pro
+worker: deepseek-v4-flash
+worker_concurrency: 3
 effort: high
 verify:
   - "python -m compileall -q ."

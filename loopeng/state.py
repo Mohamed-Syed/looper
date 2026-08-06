@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     agent           TEXT NOT NULL DEFAULT '',
     thinking        TEXT NOT NULL DEFAULT '',
     question        TEXT NOT NULL DEFAULT '',
+    loop            TEXT NOT NULL DEFAULT 'linear',
     created_at      REAL NOT NULL,
     updated_at      REAL NOT NULL
 );
@@ -78,12 +79,12 @@ class Store:
             conn.execute(
                 "INSERT INTO tasks (id, project_id, description, verify_commands,"
                 " status, attempts, result, activity, stage, agent, thinking,"
-                " question, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " question, loop, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (task.id, task.project_id, task.description,
                  json.dumps(task.verify_commands), task.status, task.attempts,
                  task.result, task.activity, task.stage, task.agent,
-                 task.thinking, task.question, now, now),
+                 task.thinking, task.question, task.loop, now, now),
             )
 
     @staticmethod
@@ -108,7 +109,8 @@ class Store:
         """Add columns introduced after the initial schema without dropping data."""
         with self._db() as conn:
             cols = {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
-            for col in ("activity", "stage", "agent", "thinking", "question"):
+            for col in ("activity", "stage", "agent", "thinking", "question",
+                        "loop"):
                 if col not in cols:
                     conn.execute(
                         f"ALTER TABLE tasks ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
@@ -127,11 +129,6 @@ class Store:
                 conn.execute(
                     "INSERT INTO meta (key, value) VALUES ('task_seq', ?)",
                     (str(top),))
-
-    def init(self) -> None:
-        with self._db() as conn:
-            conn.executescript(_SCHEMA)
-        self._migrate()
 
     def claim_pending(self, limit: int) -> list[Task]:
         """Atomically move up to `limit` pending tasks to 'planning'."""
@@ -160,11 +157,11 @@ class Store:
             conn.execute(
                 "UPDATE tasks SET description=?, verify_commands=?, status=?,"
                 " attempts=?, result=?, activity=?, stage=?, agent=?,"
-                " thinking=?, question=?, updated_at=? WHERE id=?",
+                " thinking=?, question=?, loop=?, updated_at=? WHERE id=?",
                 (task.description, json.dumps(task.verify_commands),
                  task.status, task.attempts, task.result, task.activity,
                  task.stage, task.agent, task.thinking, task.question,
-                 time.time(), task.id))
+                 task.loop, time.time(), task.id))
 
     def get(self, task_id: str) -> Task | None:
         with self._db() as conn:
