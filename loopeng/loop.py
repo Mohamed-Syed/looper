@@ -406,10 +406,18 @@ class TaskRunner:
                      authored: set[str] | None = None) -> None:
         parsed = files.parse_blocks(reply)
         written, rejected = files.write_files(ws, parsed)
+        # Patch-based edits (roadmap item): surgical find/replace blocks on
+        # EXISTING files — large files don't need full re-emission. Failures
+        # are surfaced (traced) so the fix loop can react instead of shipping
+        # a silently-partial change.
+        edited, edit_failures = files.apply_edits(ws, reply)
         if authored is not None:
-            authored.update(written)   # exact change set for the git commit
+            authored.update(written)
+            authored.update(edited)
         if rejected:
             trace("files.rejected", workspace=str(ws), paths=rejected)
+        if edit_failures:
+            trace("files.edit_failed", workspace=str(ws), failures=edit_failures)
 
     # ---- stages ----------------------------------------------------------
 

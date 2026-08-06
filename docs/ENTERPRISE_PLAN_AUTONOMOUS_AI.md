@@ -308,13 +308,21 @@ audit + fixes, open-sourced at https://github.com/Mohamed-Syed/looper.
 1. **Management web console** — ✅ DELIVERED 2026-08-01 (Milestone C, Section 13):
    FastAPI + WebSocket backend, dependency-free dark-theme SPA, in-process
    daemon control, task list/submit/approve/reject, models/memory/live feed.
-   Follow-ups: add authentication before any public exposure; UI-based config
-   editing.
+   Follow-ups: ✅ authentication (sign-in page, 2026-08-06, v2.3.0); ✅ UI-based
+   config editing (projects CRUD modal + PATCH /api/projects/{id}, present).
 2. **Plug in a paid/frontier leader** (Claude/GPT/Gemini) to raise the capability
-   ceiling for real multi-file work — one config line.
-3. **Notion / issue-tracker discovery source** — read tasks from an external
-   system (the `DiscoverySource` seam already exists).
-4. **Patch-based edits** (vs whole-file) to handle very large files efficiently.
+   ceiling for real multi-file work — one config line (models.yaml + per-project
+   leader). Config surface shipped; routing depends on the user's keys.
+3. **Notion / issue-tracker discovery source** — ✅ DONE for GitHub issues
+   (2026-08-06, v2.4.0): `GitHubIssuesSource` in `loopeng/discover.py` turns
+   open issues from `LOOPER_GH_ISSUES_REPO` into tasks with stable `gh-<n>`
+   ids (deduped by the state DB), PRs ignored, per-source failure isolation in
+   the daemon heartbeat. A Notion adapter can drop into the same seam.
+4. **Patch-based edits** (vs whole-file) to handle very large files
+   efficiently — ✅ DONE (2026-08-06, v2.4.0): the harness accepts
+   ```edit:path blocks (### REPLACE / ### WITH), applies them surgically,
+   surfaces non-matching snippets instead of dropping them, and stores
+   workspace files with LF endings so edit matching is stable on Windows.
 
 **Still blocked on user (unchanged):**
 - Phase 1 cloud (GCP GPU) — deferred; needs connector + project ID + cost approval.

@@ -22,6 +22,15 @@ _FENCE_RE = re.compile(r"```(?P<info>[^\n]*)\n(?P<body>.*?)```", re.DOTALL)
 _COMMENT_FILE_RE = re.compile(
     r"^\s*(?:#|//|--)\s*(?:file:\s*)?(?P<name>[\w./-]+\.[A-Za-z0-9]+)\s*$", re.M)
 
+# ```edit:path — SURGICAL find/replace on an existing file (roadmap item:
+# patch-based edits so large files don't have to be re-emitted in full).
+# The old snippet must match EXACTLY; a mismatch is reported to the worker,
+# never silently dropped. Both groups include their trailing newline so a
+# replace never leaves mixed line endings behind.
+_EDIT_BLOCK_RE = re.compile(
+    r"```edit:(?P<path>[^\n`]+)\n### REPLACE\n(?P<old>.*?\n?)### WITH\n(?P<new>.*?\n?)```",
+    re.DOTALL)
+
 # Files worth showing to reviewer agents; skip binaries and junk.
 _TEXT_SUFFIXES = {
     ".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".rb", ".php",
@@ -101,12 +110,59 @@ def write_files(workspace: Path, files: dict[str, str]) -> tuple[list[str], list
             continue
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
+            # newline="\n": store files with LF endings regardless of OS so
+            # the snapshot (which reads with universal newlines) shows the
+            # model EXACTLY what is on disk — otherwise Windows CRLF breaks
+            # later ```edit: block matching.
+            target.write_text(content, encoding="utf-8", newline="\n")
         except OSError:
             rejected.append(rel)
             continue
         written.append(rel)
     return written, rejected
+
+
+def apply_edits(workspace: Path, text: str) -> tuple[list[str], list[tuple[str, str]]]:
+    """Apply ```edit:path blocks — surgical find/replace on existing files.
+
+    Returns `(applied_paths, failures)` where each failure is `(path, reason)`.
+    An edit whose REPLACE snippet does not match EXACTLY is reported, never
+    silently dropped — the worker sees the reason in its next feedback round.
+    """
+    applied: list[str] = []
+    failed: list[tuple[str, str]] = []
+    for m in _EDIT_BLOCK_RE.finditer(text):
+        rel = m.group("path").strip()
+        old, new = m.group("old"), m.group("new")
+        if not old:
+            failed.append((rel, "empty REPLACE snippet"))
+            continue
+        target = _safe_target(workspace, rel)
+        if target is None:
+            failed.append((rel, "unsafe path"))
+            continue
+        if not target.exists():
+            failed.append((rel, "file does not exist — use a ```file: block to create it"))
+            continue
+        try:
+            # newline="": read without translation so an existing CRLF file
+            # is matched as-is; the CRLF fallback below keeps edits working
+            # on files written before the LF convention landed.
+            with target.open("r", encoding="utf-8", newline="") as fh:
+                body = fh.read()
+            old_crlf = old.replace("\n", "\r\n")
+            if old not in body and old_crlf in body:
+                old = old_crlf
+            if old not in body:
+                failed.append((rel, "REPLACE snippet not found — the file changed or the snippet differs"))
+                continue
+            target.write_text(body.replace(old, new, 1), encoding="utf-8",
+                              newline="\n")
+        except OSError:
+            failed.append((rel, "OS error while editing"))
+            continue
+        applied.append(rel)
+    return applied, failed
 
 
 def snapshot(workspace: Path, max_chars: int = 60_000) -> str:

@@ -4,6 +4,39 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.4.0] — 2026-08-06
+
+### Added
+- **GitHub issues discovery source** (roadmap: external task intake). Set
+  `LOOPER_GH_ISSUES_REPO` and the outer engine turns open issues in that repo
+  into tasks each heartbeat — stable `gh-<number>` ids dedupe in the state
+  DB, pull requests are ignored, and a broken source never stalls the
+  heartbeat (per-source try/except + `asyncio.to_thread` for the blocking
+  fetch). Config: `LOOPER_GH_ISSUES_PROJECT` / `LOOPER_GH_ISSUES_LOOP` /
+  `LOOPER_GH_ISSUES_TOKEN` (falls back to `GITHUB_TOKEN`).
+- **Patch-based edits**: the harness accepts ```edit:path blocks
+  (`### REPLACE` / `### WITH`) for surgical changes to existing files —
+  large files no longer need full re-emission. Non-matching snippets are
+  surfaced as edit failures (traced for the fix loop), never silently
+  dropped; worker instructions document the format.
+- **Workspace line-ending convention**: files are stored with LF endings
+  regardless of OS so snapshots show the model exactly what is on disk and
+  ```edit: matching is stable on Windows (with a CRLF fallback for legacy
+  files).
+
+### Changed
+- Daemon discovery is now a chained source list (queue always last); each
+  source runs in a thread and is failure-isolated.
+- New `tests/test_discover.py`; `test_harness` gained edit-block coverage
+  (apply, multi-edit, non-match surfaced, missing file, unsafe path).
+
+### Fixed
+- `write_files`/`apply_edits` mixed-line-ending corruption on Windows
+  (read with `newline=""` + write `newline="\n"`).
+
+Verified: 12/12 `python -m tests.<suite>` suites, node --check, live API
+probe of the GitHub source (issue #1 is a Dependabot PR — correctly ignored).
+
 ## [v2.3.1] — 2026-08-06
 
 ### Fixed

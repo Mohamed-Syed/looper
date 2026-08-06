@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import signal
 
 from . import observability
 from .config import load
-from .discover import QueueSource
+from .discover import DiscoverySource, GitHubIssuesSource, QueueSource
 from .gateway import build_gateway
 from .loop import TaskRunner
 from .notify import build_notifier
@@ -27,13 +28,32 @@ class Daemon:
         self._cfg.paths.ensure()
         observability.setup(self._cfg.paths.logs)
         self._store = Store(self._cfg.paths.db)
-        self._discovery = QueueSource(self._store)  # DISCOVER (pluggable)
+        self._discovery = self._build_discovery()  # DISCOVER (pluggable chain)
         self._gateway = build_gateway(self._cfg.gateway)
         self._notifier = build_notifier(self._cfg.notify)
         self._runner = TaskRunner(self._cfg, self._store, self._gateway,
                                   self._notifier)
         self._stop = asyncio.Event()
         self._running: set[asyncio.Task] = set()
+
+    def _build_discovery(self) -> list[DiscoverySource]:
+        """Chain the configured discovery sources (queue always last).
+
+        External sources are opt-in via env: set LOOPER_GH_ISSUES_REPO to
+        turn open GitHub issues in that repo into tasks. Every source runs
+        each heartbeat; tasks are deduped by their stable ids.
+        """
+        sources: list[DiscoverySource] = []
+        repo = os.environ.get("LOOPER_GH_ISSUES_REPO", "")
+        if repo:
+            sources.append(GitHubIssuesSource(
+                self._store, repo=repo,
+                project=os.environ.get("LOOPER_GH_ISSUES_PROJECT", "project1"),
+                loop=os.environ.get("LOOPER_GH_ISSUES_LOOP", "linear"),
+                token=(os.environ.get("LOOPER_GH_ISSUES_TOKEN")
+                       or os.environ.get("GITHUB_TOKEN", ""))))
+        sources.append(QueueSource(self._store))
+        return sources
 
     def _spawn(self, task) -> None:
         t = asyncio.create_task(self._runner.run(task), name=f"task-{task.id}")
@@ -47,9 +67,16 @@ class Daemon:
             # DISCOVER: find and claim the next tasks to run.
             capacity = max(0, self._cfg.loop.max_tasks - len(self._running))
             if capacity:
-                for task in self._discovery.discover(capacity):
-                    trace("discover.claimed", task=task.id, project=task.project_id)
-                    self._spawn(task)
+                for source in self._discovery:
+                    # a blocking source (GitHub API) must not stall the loop
+                    try:
+                        for task in await asyncio.to_thread(source.discover, capacity):
+                            trace("discover.claimed", task=task.id,
+                                  project=task.project_id, source=type(source).__name__)
+                            self._spawn(task)
+                    except Exception as exc:  # noqa: BLE001 — one bad source never kills the heartbeat
+                        trace("discover.error", source=type(source).__name__,
+                              error=str(exc)[:160])
             # Resume approved tasks past the human gate: finish PUBLISH.
             for task in self._store.claim_approved(10):
                 trace("approval.publishing", task=task.id, project=task.project_id)

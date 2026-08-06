@@ -19,9 +19,21 @@ format for every file (one block per file, path relative to the project root):
 <full file content>
 ```
 
+For SMALL changes to an EXISTING file you may use a surgical edit block
+instead of re-emitting the whole file — the REPLACE snippet must match the
+current file content EXACTLY:
+
+```edit:path/to/file.ext
+### REPLACE
+<exact existing snippet>
+### WITH
+<new snippet>
+```
+
 Rules:
-- Emit the FULL content of every file you create or change — no diffs,
-  no placeholders, no "rest unchanged".
+- Emit the FULL content of every file you CREATE or substantially change —
+  no diffs, no placeholders, no "rest unchanged".
+- Use ```edit: blocks for small targeted changes to existing files.
 - No prose outside file blocks except a one-line summary at the end.
 - Clean, working code: correct imports, no TODOs, no dead code.
 - Never include secrets, credentials or telemetry.
