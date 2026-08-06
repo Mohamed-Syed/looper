@@ -8,6 +8,6 @@
     "test:e2e:headed": "cypress open"
   },
   "devDependencies": {
-    "cypress": "^13.13.0"
+    "cypress": "^15.20.0"
   }
 }
