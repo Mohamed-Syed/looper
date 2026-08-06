@@ -9,13 +9,30 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
   <link rel="icon"
-    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⟳</text></svg>" />
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='64' y2='64'><stop offset='0' stop-color='%237928ca'/><stop offset='100%' stop-color='%23ff0080'/></linearGradient></defs><circle cx='32' cy='32' r='26' fill='none' stroke='url(%23g)' stroke-width='6'/><path d='M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z' transform='translate(17.96 17.96) scale(1.17)' fill='url(%23g)'/></svg>" />
 </head>
 <body>
   <div id="app">
     <aside class="sidebar">
       <div class="brand">
-        <span class="brand-mark"><span class="brand-arrow">⟳</span></span>
+        <span class="brand-mark" title="Looper — autonomous engineering">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="64" y2="64">
+                <stop offset="0%" stop-color="#7928ca" />
+                <stop offset="100%" stop-color="#ff0080" />
+              </linearGradient>
+            </defs>
+            <!-- STATIONARY ring: the pipeline (perfect circle, never moves) -->
+            <circle cx="32" cy="32" r="26" fill="none" stroke="url(#brandGrad)"
+              stroke-width="5.5" stroke-linecap="round" />
+            <!-- ROTATING loop-arrow: the iteration cycling inside the loop -->
+            <g class="brand-loop">
+              <path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"
+                transform="translate(17.96 17.96) scale(1.17)" fill="url(#brandGrad)" />
+            </g>
+          </svg>
+        </span>
         <div>
           <div class="brand-name">Looper</div>
           <div class="brand-sub">AUTONOMOUS ENGINEERING</div>
@@ -76,6 +93,6 @@
 
   <script src="/vis-network.min.js"></script>
   <script src="/apexcharts.min.js"></script>
-  <script type="module" src="/app.js?v=20260806j"></script>
+  <script type="module" src="/app.js?v=20260806k"></script>
 </body>
 </html>

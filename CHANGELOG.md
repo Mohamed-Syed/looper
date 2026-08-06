@@ -4,6 +4,15 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.2.1] — 2026-08-06
+
+### Changed
+- **Looper logo redesigned** — "the loop that runs itself": a designed vector
+  mark replacing the Unicode ⟳ glyph. A perfect gradient ring (the pipeline,
+  always stationary) with a crisp vector loop-arrow inside (the iteration)
+  that rotates while the engine runs and rests at 12 o'clock when stopped.
+  Favicon updated to match the same mark.
+
 ## [v2.2.0] — 2026-08-06
 
 UI overhaul round (6 items from the user's screenshot review).
