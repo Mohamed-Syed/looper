@@ -2743,7 +2743,7 @@ BEGIN CONTINUATION PROMPT
 Read docs/ENTERPRISE_PLAN_AUTONOMOUS_AI.md — it is the authoritative project
 record. You are now looper-lead.
 
-CURRENT STATE 2026-08-06 (post v2.1.3 review-fix):
+CURRENT STATE 2026-08-06 (post v2.1.4 review round 2):
 - Working directory: C:\Users\syed.mohamed\Claude\Code\loop-engineering
 - Console: http://127.0.0.1:8080 (health 200, bind 0.0.0.0:8080).
   NOTE: console restarts STOP the engine — restart via the Start button
@@ -2756,7 +2756,7 @@ CURRENT STATE 2026-08-06 (post v2.1.3 review-fix):
   requires funded providers for the paid tier).
 - 11 Python suites green (incl. tests/test_config regression guards; run
   via `python -m tests.<suite>` — never bare pytest), node --check clean.
-- Committed locally (v2.1.3), NOT pushed.
+- Committed and PUSHED to github.com/Mohamed-Syed/looper (main, v2.1.4).
 - CRITICAL: OpenRouter credit balance nearly exhausted — big deepseek-v4-pro
   requests 402; small pro/flash + free tier still work. Top up
   openrouter.ai/settings/credits OR put a valid DEEPSEEK_API_KEY in .env
