@@ -4,6 +4,33 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [v2.1.1] — 2026-08-06
+
+Incident fix: the platform said green but nothing answered. The DeepSeek V4
+stack routed to a stale/invalid `DEEPSEEK_API_KEY` and LiteLLM's 900s timeout
+made every CEO/leader call hang for minutes.
+
+### Fixed
+
+- **CEO chat / leader calls hanging**: DeepSeek V4 models (and the
+  `assistant-leader` / `deepseek-leader` aliases) now route through
+  **OpenRouter** (valid container key) with explicit per-model timeouts
+  (120–180s) and a global `request_timeout: 300`; the webapp's gateway
+  `timeout_s` is 120 so a dead upstream fails fast. Swap-back to direct
+  DeepSeek is documented in the `config/litellm.yaml` header.
+- **Execution-loop diagram never appeared**: `renderLoopDiagram` referenced
+  an undefined `LOOPS` map (ReferenceError right after unhiding the panel);
+  it now resolves the definition from `state.loops`.
+- **Dashboard banners went to the wrong place**: "Open tasks" and "Review"
+  now pre-filter the Tasks view to `needs_input` / `awaiting_approval`
+  instead of opening the full list.
+- **Tasks status dropdown was missing statuses**: `needs_input`, `checkout`
+  and `publishing` were absent, so an applied filter could display as
+  "All statuses".
+- **Stale browser cache**: app.js cache-buster bumped to `?v=20260806c`.
+- Console restarted on a fresh process (was up 5h through the broken-gateway
+  era); all fixes browser-verified via CDP, 12/12 suites green.
+
 ## [v2.1.0] — 2026-08-06
 
 Enterprise-grade console refactor: consolidated modules, an execution-loop

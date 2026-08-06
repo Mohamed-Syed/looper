@@ -2607,6 +2607,52 @@ console (ad-hoc checks, not suite-green — creative UI):
   keyframes, no library). Ad-hoc verify 6/6 (all 5 diagram templates +
   renderer + CSS animations served).
 
+### 2026-08-06 — INCIDENT-FIX SITTING (user-reported: "nothing working, saying all green")
+
+User reported from a real-browser test: CEO chat never replies, dashboard
+"Open tasks" goes to the generic task list instead of tasks needing attention,
+and the loop diagram doesn't show when a loop is selected. Root causes found
+and fixed (looper-lead):
+
+1. **CEO chat hang (the big one).** `deepseek-v4-pro` (the CEO/leader tier)
+   routed through the gateway to direct DeepSeek with a **stale/invalid
+   DEEPSEEK_API_KEY** (verified 401 from api.deepseek.com). LiteLLM retried
+   with `request_timeout: 900`, so every CEO/leader call hung for minutes and
+   the chat UI looked dead. Fix:
+   - `config/litellm.yaml`: the DeepSeek V4 models (+ assistant-leader,
+     deepseek-leader) now route **through OpenRouter** (`openrouter/deepseek/
+     deepseek-v4-pro|flash`) — the container's OpenRouter key is valid — with
+     explicit per-model `timeout: 120–180` and global `request_timeout: 300`.
+     Documented swap-back path once a fresh DEEPSEEK_API_KEY exists.
+   - `config/platform.yaml`: webapp gateway `timeout_s: 900 → 120` so a dead
+     upstream fails fast instead of wedging a request for 15 minutes.
+   - `docker restart looper-gateway` (config is bind-mounted, reload at boot).
+   - **Verified**: gateway `deepseek-v4-pro` replies in ~2s; `POST
+     /api/ceo/chat` returns `{"reply":"...","rounds":1}` in ~1.5s.
+2. **Loop diagram empty.** `renderLoopDiagram` referenced `LOOPS[id]`, but
+   `LOOPS` was **never defined** in app.js (data lives in `state.loops`) →
+   ReferenceError right after unhiding the panel. Fix: look up the def from
+   `state.loops`. Verified in browser: swarm/linear/plan_review diagrams
+   render (922–1237 chars), empty selection hides the panel.
+3. **Banner shortcuts didn't filter.** "Open tasks" / "Review" used plain
+   `data-nav="tasks"` → landed on the full list. Fix: `data-status`
+   attributes + the data-nav handler now pre-filters (`needs_input` /
+   `awaiting_approval`). Also fixed the Tasks status dropdown which was
+   missing `needs_input`, `checkout`, `publishing` (so the filter applied but
+   the select showed "All statuses"). Verified: filter=needs_input, 1 row.
+4. **Cache-buster bumped** to `app.js?v=20260806c` so browsers pick up the
+   fixes (the user's tab may have been running a cached pre-fix app.js).
+5. **Console restarted** (was up 5h through the broken-gateway era; fresh
+   PID, binds 0.0.0.0:8080). Post-restart browser sweep (real Chrome via
+   CDP): task modal opens with full details, published-files collapse
+   toggles, needs-input banner → filtered list, loop diagrams render,
+   knowledge-graph canvas 840×529 (no empty state), Monitor ApexCharts
+   renders, CEO voice UI present, `POST /api/voice/speak` → valid MP3
+   (17,712 bytes, LAME header).
+
+**State:** 12/12 test suites green, node --check clean, bandit High 0.
+Docs updated (this entry, CHANGELOG v2.1.1).
+
 Rover done.
 
 ---
@@ -2615,14 +2661,20 @@ BEGIN CONTINUATION PROMPT
 Read docs/ENTERPRISE_PLAN_AUTONOMOUS_AI.md — it is the authoritative project
 record. You are now looper-lead.
 
-CURRENT STATE 2026-08-06:
+CURRENT STATE 2026-08-06 (post incident-fix):
 - Working directory: C:\Users\syed.mohamed\Claude\Code\loop-engineering
-- Console: http://127.0.0.1:8080 (health 200, bind 127.0.0.1:8080 default;
-  start-console.sh/.cmd bind 0.0.0.0:8080, show-ip.cmd prints LAN IP)
-- Gateway: Docker looper-gateway on :4000 (14 models, deepseek-v4-pro/flash)
-- All changes in working tree, NOT committed, NOT pushed
-- 10/10 suites green + tests.test_loops + tests.test_voice green,
-  node --check clean
+- Console: http://127.0.0.1:8080 (health 200, bind 0.0.0.0:8080, fresh PID)
+- Gateway: Docker looper-gateway on :4000 — DeepSeek V4 models now route via
+  OpenRouter (direct DeepSeek key stale/invalid; swap-back documented in
+  config/litellm.yaml header). Gateway chat verified ~2s.
+- CEO chat verified working (~1.5s replies). Loop diagrams, banner filters,
+  statuses dropdown, cache-buster all fixed and browser-verified.
+- 12/12 suites green, node --check clean; changes committed locally
+  (v2.1.1), NOT pushed.
+- IMPORTANT: .env DEEPSEEK_API_KEY and OPENROUTER_API_KEY are STALE/INVALID
+  vs the gateway container's baked keys — update .env and recreate the
+  gateway (docker compose up -d --force-recreate) when fresh keys are
+  available, then flip config/litellm.yaml back to deepseek/ routes.
 
 CRITICAL BUG RESOLVED (late sitting, by Claude):
 The real reason the dashboard stat-tile popup never appeared was a CSS
@@ -2633,11 +2685,10 @@ specificity bug, NOT browser caching (the prior looper-lead was wrong for ~3h):
 Fix: removed the classList.add("relative") line from app.js and the dead
 .modal.relative rule from styles.css. This was a source-level bug, not caching.
 
-Unverified-by-user items: Monitor ApexCharts; Knowledge Graph canvas; engine
-spinning dot; published-files collapse; CEO voice Speak button; loop flow
-diagrams (please-choose default + animations); Cancel-task button.
-
-Docs updated for v2.1.0 (CHANGELOG entry, ARCHITECTURE §3 loops table,
-this log + addendum). Nothing committed yet.
+Browser-verified by looper-lead (real Chrome via CDP): loop flow diagrams,
+Cancel-task button, task modal + published-files collapse, banner filters,
+Monitor ApexCharts, Knowledge Graph canvas, CEO voice UI + speak MP3.
+User's visual confirmation still the final gate (hard-refresh once:
+app.js?v=20260806c).
 
 END CONTINUATION PROMPT

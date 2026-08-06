@@ -226,13 +226,13 @@ views.dashboard = async () => {
   const niBanner = niCount ? `
     <div class="banner banner-warn">
       <div class="flex between wrap"><strong>⚠ ${niCount} task(s) need your input</strong>
-        <button class="btn btn-sm" data-nav="tasks">Open tasks</button></div>
+        <button class="btn btn-sm" data-nav="tasks" data-status="needs_input">Open tasks</button></div>
       ${blocked.map((t) => `<div style="margin-top:6px"><code>${esc(t.display_id || t.id)}</code> — ${esc((t.question || "").slice(0, 90))}</div>`).join("")}
     </div>` : "";
   const approvalsBanner = approvals.length ? `
     <div class="banner banner-approve">
       <div class="flex between wrap"><strong>✋ ${approvals.length} task(s) awaiting your approval</strong>
-        <button class="btn btn-primary btn-sm" data-nav="tasks">Review</button></div>
+        <button class="btn btn-primary btn-sm" data-nav="tasks" data-status="awaiting_approval">Review</button></div>
     </div>` : "";
 
   return `
@@ -383,7 +383,7 @@ function renderLoopDiagram(id) {
   if (!el) return;
   if (!id) { el.classList.add("hidden"); el.innerHTML = ""; return; }
   el.classList.remove("hidden");
-  const def = LOOPS[id] || {};
+  const def = (state.loops || []).find((l) => l.id === id) || {};
   el.innerHTML = LOOP_DIAGRAMS[id] || `<div class="muted" style="padding:16px;text-align:center">No diagram for "${def.label || id}" yet.</div>`;
 }
 
@@ -495,8 +495,9 @@ views.tasks = async () => {
   const tasks = await api.get("/api/tasks?" + params.toString());
   const projOpts = ['<option value="">All projects</option>',
     ...state.projects.map((p) => `<option value="${p.id}" ${state.filterProject === p.id ? "selected" : ""}>${esc(p.name)}</option>`)].join("");
-  const statuses = ["", "pending", "planning", "working", "verifying", "securing",
-    "reviewing", "awaiting_approval", "approved", "published", "failed", "blocked"];
+  const statuses = ["", "pending", "checkout", "planning", "working", "verifying",
+    "securing", "reviewing", "awaiting_approval", "approved", "publishing",
+    "published", "needs_input", "failed", "blocked"];
   const statOpts = statuses.map((s) => `<option value="${s}" ${state.filterStatus === s ? "selected" : ""}>${s || "All statuses"}</option>`).join("");
   const rows = tasks.length ? tasks.map(taskRowFull).join("") :
     `<tr><td colspan="7" class="muted">No matching tasks.</td></tr>`;
@@ -1452,7 +1453,12 @@ function bindTaskActions(root = document) {
 
 function bindViewEvents() {
   bindTaskActions($("#view"));
-  $$("[data-nav]").forEach((b) => b.addEventListener("click", () => nav(b.dataset.nav)));
+  $$("[data-nav]").forEach((b) => b.addEventListener("click", () => {
+    // Banner shortcuts (needs-input / approval) pre-filter the Tasks view so
+    // the jump lands on the tasks that need attention, not the full list.
+    if (b.dataset.status) state.filterStatus = b.dataset.status;
+    nav(b.dataset.nav);
+  }));
 
   // dashboard tiles: the delegated click is bound ONCE at module init (see
   // bottom) so repeated renders never stack listeners. Range buttons live with
