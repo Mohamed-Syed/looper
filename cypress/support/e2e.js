@@ -4,6 +4,10 @@
 // through the real login endpoint (fast, sets the session cookie), so the
 // specs exercise the app; the dedicated auth.cy.js spec drives the actual
 // login PAGE (redirect, wrong credentials, sign-out) end-to-end.
+// Test-only credentials. The console under test must be started with values
+// that match these fallbacks (e.g. LOOPER_USERNAME=admin
+// LOOPER_PASSWORD=looper-e2e-test when launching `python -m webapp`).
+// Deliberately NOT real credentials — never reuse a production password here.
 const CREDS = {
   username: Cypress.env("LOOPER_USERNAME") || "admin",
   password: Cypress.env("LOOPER_PASSWORD") || "looper-e2e-test",
