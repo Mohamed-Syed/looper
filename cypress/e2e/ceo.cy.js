@@ -3,9 +3,10 @@
 // the CEO must answer, not hang).
 //
 // The chat round-trip needs a LIVE model/gateway. CI has no API keys by
-// design, so it runs with E2E_LIVE_MODEL=0 and this spec is skipped there;
-// locally it runs against your configured gateway (default: enabled).
-const _liveModel = Cypress.env("E2E_LIVE_MODEL") !== "0";
+// design, so it runs with --env E2E_LIVE_MODEL=0 and this spec is skipped
+// there; locally it runs against your configured gateway (default: enabled).
+// String() because Cypress coerces --env numeric strings to numbers.
+const _liveModel = String(Cypress.env("E2E_LIVE_MODEL")) !== "0";
 (_liveModel ? describe : describe.skip)("CEO Agent", () => {
   beforeEach(() => {
     cy.visit("/");
