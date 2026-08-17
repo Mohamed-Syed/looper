@@ -60,8 +60,10 @@ def test_path_traversal() -> None:
         "....//....//dbl.py": "x",
     }
     hostile = dict(always_hostile)
-    if _IS_WINDOWS:
-        hostile.update(win_only_hostile)
+    # Always passed to write_files: on Windows they are hostile (rejected),
+    # on POSIX they are legal, non-escaping filenames (written as-is). The
+    # assertions below encode the per-platform expectation.
+    hostile.update(win_only_hostile)
     hostile["legit/ok.py"] = "SAFE"
     hostile["also_fine.py"] = "SAFE"
 

@@ -63,7 +63,7 @@ jobs:
       - name: Install bandit
         run: python -m pip install bandit
       - name: Audit application code
-        run: bandit -c .bandit -r loopeng cli.py scripts -q   # 0 findings per .bandit policy (SECURITY.md)
+        run: bandit -c bandit.yaml -r loopeng cli.py scripts -q   # 0 findings per bandit.yaml policy (SECURITY.md)
 
   # ── End-to-end: boot the real console with test credentials, drive it. ──
   e2e:

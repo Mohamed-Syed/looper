@@ -28,7 +28,7 @@ python -m tests.test_pipeline                 # end-to-end pipeline test
 python -m tests.test_repo_pipeline            # repo-backed pipeline (local git)
 python -m tests.test_security                 # security regression suite
 python -m compileall -q loopeng cli.py tests  # syntax
-bandit -c .bandit -r loopeng cli.py scripts   # application code: expect 0 findings
+bandit -c bandit.yaml -r loopeng cli.py scripts   # application code: expect 0 findings
 ```
 
 `tests/test_security.py` encodes properties that must never regress (path

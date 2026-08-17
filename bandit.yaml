@@ -1,9 +1,9 @@
-[bandit]
-
-# Looper's threat model (SECURITY.md) explicitly accepts the patterns below;
-# each skip is documented with the reason it is safe HERE. Anything not
-# listed still fails the build — `bandit -r loopeng cli.py scripts` must
-# return zero findings.
+# Bandit static-security policy for Looper.
+#
+# The checks listed in `skips` are EXPLICITLY ACCEPTED by the project's threat
+# model (SECURITY.md); each is documented with the reason it is safe HERE.
+# Anything not listed still fails the build — `bandit -r loopeng cli.py scripts`
+# must return zero findings.
 #
 # B404 / B604 — subprocess + shell=True: executing OPERATOR-SUPPLIED
 #   verification commands is the product's purpose. The environment is
@@ -18,4 +18,10 @@
 # B110 / B112 — intentional fail-soft paths: optional-dependency fallbacks,
 #   cache misses, per-embedding failures (loopeng/knowledge.py,
 #   loopeng/membackbone.py, loopeng/loop.py).
-skips = B310,B311,B404,B604,B110,B112
+skips:
+  - B310
+  - B311
+  - B404
+  - B604
+  - B110
+  - B112
