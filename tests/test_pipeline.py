@@ -69,6 +69,13 @@ async def main() -> int:
     notifier = RecordingNotifier()
     runner = TaskRunner(cfg, store, MockGateway(), notifier)
 
+    # The shipped sample configs are editable user config — project1 may be
+    # set to `approval_mode: bypass`. Pin the gate under test explicitly so
+    # this test never depends on what the YAML currently says.
+    _p1 = cfg.projects["project1"]
+    _p1.require_approval = True
+    _p1.approval_mode = "required"
+
     task = Task(description="Build a hello-world script",
                 project_id="project1",
                 verify_commands=["python -m compileall -q ."])

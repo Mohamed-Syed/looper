@@ -9,6 +9,8 @@ secure your code — you approve before anything ships.**
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Dependencies: 2](https://img.shields.io/badge/core%20deps-httpx%20%2B%20PyYAML-green.svg)](requirements.txt)
 [![Bandit: high 0](https://img.shields.io/badge/bandit-high%200%2Fmedium%201-brightgreen.svg)](SECURITY.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/Mohamed-Syed/looper/ci.yml?branch=main&label=CI&logo=github)](.github/workflows/ci.yml)
+[![gitleaks](https://img.shields.io/badge/secret%20scan-gitleaks%20passing-brightgreen.svg)](.github/workflows/ci.yml)
 
 </div>
 

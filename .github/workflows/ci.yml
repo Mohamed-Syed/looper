@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # ── Leak gate: no credential or secret may enter the repo, ever. ────────
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ── Python suites: the offline unit/integration tests (no tokens, no net). ──
+  tests:
+    name: Python tests (3.11)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-web.txt
+      - name: Run test suites
+        run: |
+          python -m tests.test_config
+          python -m tests.test_approval_modes
+          python -m tests.test_harness
+          python -m tests.test_loops
+          python -m tests.test_pipeline
+          python -m tests.test_repo_pipeline
+          python -m tests.test_security
+          python -m tests.test_discover
+          python -m tests.test_ceo
+          python -m tests.test_voice
+          python -m tests.test_webapp
+          python -m tests.test_webapp_auth
+
+  # ── Static security audit on application code (per SECURITY.md). ────────
+  security:
+    name: Static security (bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install bandit
+        run: python -m pip install bandit
+      - name: Audit application code
+        run: bandit -r loopeng cli.py scripts -q   # expect 0 findings (high/med/low)
+
+  # ── End-to-end: boot the real console with test credentials, drive it. ──
+  e2e:
+    name: E2E (Cypress)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements.txt -r requirements-web.txt
+          npm ci
+      - name: Start the console (test-only credentials)
+        env:
+          WEB_HOST: 127.0.0.1
+          WEB_PORT: "8080"
+          LOOPER_USERNAME: admin
+          LOOPER_PASSWORD: looper-e2e-test
+        run: |
+          python -m webapp > console.log 2>&1 &
+          for i in $(seq 1 45); do
+            if curl -sf -o /dev/null http://127.0.0.1:8080/login; then echo "console up after ${i}x2s"; exit 0; fi
+            sleep 2
+          done
+          echo "console did not come up" >&2
+          tail -50 console.log >&2
+          exit 1
+      - name: Run Cypress E2E
+        env:
+          LOOPER_USERNAME: admin
+          LOOPER_PASSWORD: looper-e2e-test
+        run: npx cypress run --browser chrome
+      - name: Upload console log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: console-log
+          path: console.log

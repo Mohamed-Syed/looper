@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest an idea for Looper
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the pain point or missing capability in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should it work? A sketch of the UX or behaviour helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Workarounds or related features that almost cover it.
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Links, screenshots (no credentials), model/provider specifics.

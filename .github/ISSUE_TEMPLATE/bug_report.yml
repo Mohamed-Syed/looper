@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a bug in Looper
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Before you file it, please
+        check [SECURITY.md](https://github.com/Mohamed-Syed/looper/blob/main/SECURITY.md):
+        if this is about a *security* issue, report it through a **private
+        security advisory** instead of a public issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear, minimal description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: The shortest sequence that triggers the bug. Paste config, task spec, and commands.
+      placeholder: |
+        1. Start the console (`python -m webapp`) ...
+        2. Create a project with ...
+        3. Run ...
+        4. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      description: Output of `git log --oneline -1` in your checkout.
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      description: Where are you running Looper?
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Docker (deploy/docker-compose.yml)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs / console output
+      description: Paste any error output. Redact any tokens or .env values first.
+      render: shell

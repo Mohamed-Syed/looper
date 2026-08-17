@@ -57,8 +57,33 @@ repository:
 
 ## Audit status
 
-Last full audit: **2026-07-24** (post-rename). Scope: entire git history, live
-published tree, application code, dependencies, and active exploit testing.
+Last full audit: **2026-08-17** (pre-public-release). Scope: entire git history,
+live published tree, application code, dependencies, and active exploit testing.
+
+### 2026-08-17 — pre-public-release audit (all clean, gates added)
+
+| Check | Result |
+|---|---|
+| Secrets across **all** commits in history (40 commits, 310+ blobs) | **none found** |
+| Hardcoded credentials in source | **one found and removed** (see below) |
+| Personal identifiers (real emails, names, company references) | **none present** |
+| Dependability advisories (npm) | **0 open** (3 fixed via dependabot merge) |
+| IP literals in docs | RFC 1918 / localhost only — no internal hosts |
+
+- **Removed a real-looking fallback password** from the Cypress E2E specs (it
+  matched a live deployment's credential). The fallback is now an obviously
+  fake test-only value; the console under test must be started with matching
+  env vars.
+- **Purged that credential from all git history** (`git filter-repo`) and
+  force-pushed the rewritten history, so no recoverable copy exists in the
+  public repository.
+- **Added a gitleaks secret-scan gate to CI** (`.github/workflows/ci.yml`) so
+  any future accidental commit of a credential fails the build automatically.
+
+### 2026-07-24 — post-rename audit
+
+Scope: entire git history, live published tree, application code, dependencies,
+and active exploit testing.
 
 | Check | Result |
 |---|---|

@@ -4,6 +4,29 @@ All notable changes to Looper are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versioning
 follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- **Removed a real-looking fallback password** from the Cypress E2E specs. The
+  specs now use an obviously fake test-only credential (`looper-e2e-test`); the
+  console under test must be started with matching env vars (see the spec
+  header).
+- **Purged the old credential from all git history** (`git filter-repo` +
+  force-push) so no recoverable copy exists in the repository.
+- **Added a gitleaks secret-scan gate to CI** — any commit containing a
+  credential now fails the build before it can land.
+- **Fixed 3 npm dependency advisories** (extract-zip high, qs, uuid — merged
+  dependabot PR #1).
+
+### Added
+
+- **CI pipeline** (`.github/workflows/ci.yml`): gitleaks secret scan, all 12
+  Python test suites, Bandit static security audit, and Cypress E2E against a
+  freshly booted console.
+- **Issue templates** (bug report + feature request) and a
+  **CODE_OF_CONDUCT.md**.
+
 ## [v2.4.2] — 2026-08-06
 
 ### Changed

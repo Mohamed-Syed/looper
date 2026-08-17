@@ -100,6 +100,7 @@ async def main() -> int:
         url=str(origin), base_branch="main", publish="branch",
         branch_prefix="test/task-")
     project.require_approval = False
+    project.approval_mode = "auto"   # pin — sample config may say "bypass"
     project.worker_concurrency = 1
 
     store = Store(cfg.paths.db)
@@ -150,6 +151,7 @@ async def main() -> int:
 
     # ---- second task: exercise the HUMAN APPROVAL pause/resume on a repo ----
     project.require_approval = True
+    project.approval_mode = "required"   # pin — sample config may say "bypass"
     task2 = Task(description="Second change requiring approval",
                  project_id="project1",
                  verify_commands=["python -m compileall -q ."])
