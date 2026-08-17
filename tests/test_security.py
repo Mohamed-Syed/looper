@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import platform
 import sys
 import tempfile
 
@@ -22,6 +23,8 @@ from loopeng.models import RepoConfig
 from loopeng.repo import Repository, UntrustedRepositoryHost, _redact
 
 FAILURES: list[str] = []
+
+_IS_WINDOWS = platform.system() == "Windows"
 
 
 def check(name: str, condition: bool, detail: str = "") -> None:
@@ -36,31 +39,60 @@ def test_path_traversal() -> None:
     """Model-supplied paths must never escape the workspace, or crash the task."""
     print("\npath traversal and malformed paths")
     ws = pathlib.Path(tempfile.mkdtemp()).resolve()
-    hostile = {
+    # Hostile on EVERY platform: dot-dot segments, absolute paths, drive
+    # letters, deep escapes, and Windows reserved device names (the harness
+    # rejects device names unconditionally as a portability guard, so a model
+    # can never emit a path that behaves differently across platforms).
+    always_hostile = {
         "../escape.py": "x", "../../deep.py": "x", "/etc/passwd": "x",
-        "C:/Windows/evil.dll": "x", "..\\..\\win.py": "x",
+        "C:/Windows/evil.dll": "x",
         "a/../../../out.py": "x", "./../sneaky.py": "x",
-        "....//....//dbl.py": "x", "sub/../../up.py": "x",
-        # Windows device names: writing to "con" targets the console, not a file
+        "sub/../../up.py": "x",
         "con": "x", "aux.py": "x", "nul/x.py": "x", "COM1.txt": "x",
-        # legitimate
-        "legit/ok.py": "SAFE", "also_fine.py": "SAFE",
     }
+    # Hostile only where the platform treats them that way:
+    #  - "..\\..\\win.py": backslash is a PATH SEPARATOR on Windows (escape);
+    #    on POSIX it is a legal filename character and cannot escape.
+    #  - "....//....//dbl.py": Windows strips trailing dots when normalising,
+    #    so "...." resolves like ".."; on POSIX it is a legal directory name.
+    win_only_hostile = {
+        "..\\..\\win.py": "x",
+        "....//....//dbl.py": "x",
+    }
+    hostile = dict(always_hostile)
+    if _IS_WINDOWS:
+        hostile.update(win_only_hostile)
+    hostile["legit/ok.py"] = "SAFE"
+    hostile["also_fine.py"] = "SAFE"
+
     written, rejected = write_files(ws, hostile)
-    check("only safe paths written", sorted(written) == ["also_fine.py", "legit/ok.py"],
+    expected_written = ["also_fine.py", "legit/ok.py"]
+    if not _IS_WINDOWS:
+        # On POSIX these are legal, non-escaping filenames — written as-is.
+        expected_written += sorted(win_only_hostile)
+    check("only safe paths written", sorted(written) == sorted(expected_written),
           f"got {sorted(written)}")
-    check("all hostile paths rejected", len(rejected) == 13, f"got {len(rejected)}")
+    check("all hostile paths rejected",
+          len(rejected) == len(hostile) - len(expected_written),
+          f"got {len(rejected)}")
     check("nothing escaped the workspace", not list(ws.parent.glob("*.py")))
+    # Every always-hostile form must be rejected on BOTH platforms.
+    check("every always-hostile form rejected",
+          all(p in rejected for p in always_hostile),
+          f"missing: {set(always_hostile) - set(rejected)}")
 
 
 def test_no_crash_on_bad_path() -> None:
     """A malformed filename must be rejected, never raise (would kill the task)."""
     print("\nmalformed path does not crash")
     ws = pathlib.Path(tempfile.mkdtemp()).resolve()
+    # A path the platform considers malformed/hostile: Windows normalises
+    # trailing-dot names away; POSIX has no such names, so use a plain escape.
+    bad = "....//....//x.py" if _IS_WINDOWS else "../../x.py"
     try:
-        _w, rejected = write_files(ws, {"....//....//x.py": "x"})
+        _w, rejected = write_files(ws, {bad: "x"})
         check("returned instead of raising", True)
-        check("reported as rejected", rejected == ["....//....//x.py"])
+        check("reported as rejected", bad in rejected, f"got {rejected}")
     except OSError as exc:
         check("returned instead of raising", False, f"raised {exc!r}")
 

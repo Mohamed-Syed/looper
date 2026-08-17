@@ -122,7 +122,7 @@ Re-run the checks locally:
 ```bash
 pip install bandit semgrep pip-audit
 python -m tests.test_security      # 19 security assertions
-bandit -r loopeng cli.py scripts   # application code — expect 0 findings
+bandit -c .bandit -r loopeng cli.py scripts   # application code — expect 0 findings
 pip-audit -r requirements.txt
 semgrep scan --config auto
 ```

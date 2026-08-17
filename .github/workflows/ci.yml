@@ -15,7 +15,7 @@ jobs:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Run gitleaks
@@ -28,8 +28,8 @@ jobs:
     name: Python tests (3.11)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Install dependencies
@@ -56,25 +56,25 @@ jobs:
     name: Static security (bandit)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Install bandit
         run: python -m pip install bandit
       - name: Audit application code
-        run: bandit -r loopeng cli.py scripts -q   # expect 0 findings (high/med/low)
+        run: bandit -c .bandit -r loopeng cli.py scripts -q   # 0 findings per .bandit policy (SECURITY.md)
 
   # ── End-to-end: boot the real console with test credentials, drive it. ──
   e2e:
     name: E2E (Cypress)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "20"
           cache: npm
@@ -98,13 +98,17 @@ jobs:
           tail -50 console.log >&2
           exit 1
       - name: Run Cypress E2E
+        # ceo.cy.js exercises a real chat round-trip and needs a live
+        # model/gateway; CI has no API keys by design, so it is skipped
+        # there (the spec self-skips when E2E_LIVE_MODEL=0).
         env:
           LOOPER_USERNAME: admin
           LOOPER_PASSWORD: looper-e2e-test
+          E2E_LIVE_MODEL: "0"
         run: npx cypress run --browser chrome
       - name: Upload console log on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: console-log
           path: console.log
