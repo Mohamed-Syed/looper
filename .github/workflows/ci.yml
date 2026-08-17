@@ -104,8 +104,7 @@ jobs:
         env:
           LOOPER_USERNAME: admin
           LOOPER_PASSWORD: looper-e2e-test
-          E2E_LIVE_MODEL: "0"
-        run: npx cypress run --browser chrome
+        run: npx cypress run --browser chrome --env E2E_LIVE_MODEL=0
       - name: Upload console log on failure
         if: failure()
         uses: actions/upload-artifact@v7
