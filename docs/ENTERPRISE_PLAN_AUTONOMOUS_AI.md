@@ -1815,7 +1815,7 @@ stress-relief/childhood framing, and an "Author's note: built with AI help,
 built for us". This is a direct agent task (distinct from the 1/2/3
 leader-work rule).
 
-- Built isolated repo `C:\Users\USERNAME\Claude\Code\nostalgia-snake`
+- Built isolated repo `nostalgia-snake`
   (NOT under loop-engineering, to avoid leaking Looper internals).
 - Rebranded + polished `index.html` (9.5KB, single self-contained file):
   keyboard (Arrows/WASD) + touch swipe, Space pause, localStorage best score,
@@ -1827,7 +1827,7 @@ leader-work rule).
   - Offline: zero `http(s)://`/CDN/fetch/external refs PASS.
   - PII: grep for personal-info/company/local-paths/email on index.html + README
     → NONE. (Critical: the original Looper published folder had a `~/AppData`
-    subdir leaking `C:\Users\USERNAME\...` paths — that junk was EXCLUDED;
+    subdir leaking local user paths — that junk was EXCLUDED;
     only the clean game shipped.)
   - Logic: 10/10 unit tests PASS driving the REAL functions (reset, move,
     eat/grow, score++, wall death, self-collision death). Test files removed
@@ -2810,7 +2810,7 @@ Read docs/ENTERPRISE_PLAN_AUTONOMOUS_AI.md — it is the authoritative project
 record. You are now looper-lead.
 
 CURRENT STATE 2026-08-06 (post v2.1.4 review round 2):
-- Working directory: C:\Users\USERNAME\Claude\Code\loop-engineering
+- Working directory: loop-engineering
 - Console: http://127.0.0.1:8080 (health 200, bind 0.0.0.0:8080).
   NOTE: console restarts STOP the engine — restart via the Start button
   or POST /api/engine/start (documented in start-console.* headers).

@@ -67,7 +67,7 @@ issues are opened, the engine imports them as `gh-<n>` tasks automatically.
   NATIVE CHROME_PATH; scratch files live in a TEMP SUBDIR (hermes-verify-*),
   deleted after — 0 strays in TEMP root (test_security globs it).
 - CDP browser verification: `scripts` of the Constellation repo
-  (C:\Users\USERNAME\Claude\Code\constellation\scripts\cdp-browser.mjs),
+  (constellation/scripts/cdp-browser.mjs),
   flow = array of {"act":"goto"|"sleep"|"eval"}. vision_analyze is UNAVAILABLE
   — evidence = CDP innerText/console, never screenshots.
 - Cache-buster: bump `app.js?v=` in index.html after every app.js change
